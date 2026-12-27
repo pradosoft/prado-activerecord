@@ -77,6 +77,7 @@ Lists records with a sort drop-down, a header row, and a pager.
 | Property | Type | Description |
 |---|---|---|
 | `SearchCondition` | string | `Condition` of the `TActiveRecordCriteria` used for the count and the page query. |
+| `SearchExpression` | string | SQL expression of the search terms, set by `TScaffoldSearch`. The list shows the records that match `SearchCondition` and `SearchExpression`. |
 | `SearchParameters` | array | `Parameters` of that criteria. |
 | `EditViewID` | string | ID of a `TScaffoldEditView` under the same parent. When set, each row shows an Edit button. |
 | `List` | `TRepeater` | One item per record. `PageSize` defaults to 10. |
@@ -220,7 +221,7 @@ A renderer class that does not implement the interface → `TConfigurationExcept
 
 **Class:** `Prado\Data\ActiveRecord\Scaffold\TScaffoldSearch`
 
-A text box and a Search button that set the `SearchCondition` of a `TScaffoldListView`.
+A text box and a Search button that set the `SearchExpression` of a `TScaffoldListView`. The `SearchCondition` of the list view stays as the page set it, so a search narrows the page's own filter.
 
 | Property | Type | Description |
 |---|---|---|

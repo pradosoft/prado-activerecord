@@ -67,7 +67,7 @@ class TScaffoldSearchTest extends ScaffoldTestCase
 		$this->assertSame(
 			"((\"id\" LIKE '%item%' ESCAPE '\\' AND \"id\" LIKE '%1%' ESCAPE '\\') OR (\"item_name\" LIKE '%item%' ESCAPE '\\' AND \"item_name\" LIKE '%1%' ESCAPE '\\')"
 			. " OR (\"notes\" LIKE '%item%' ESCAPE '\\' AND \"notes\" LIKE '%1%' ESCAPE '\\') OR (\"price\" LIKE '%item%' ESCAPE '\\' AND \"price\" LIKE '%1%' ESCAPE '\\'))",
-			$list->getSearchCondition()
+			$list->getSearchExpression()
 		);
 		$this->assertSame([], $this->_container->events, 'a handled search is left to bubble on by the caller');
 	}
@@ -89,15 +89,37 @@ class TScaffoldSearchTest extends ScaffoldTestCase
 		$this->assertSame(['item 02', 'item 04', 'item 06', 'item 08', 'item 10', 'item 12'], $names);
 	}
 
-	public function testSearch_emptyTextClearsTheCondition()
+	public function testSearch_emptyTextClearsTheExpression()
 	{
 		$search = $this->newSearch();
 		$list = $this->newList();
 		$list->setSearchCondition('id = 1');
 
+		$this->search($search, 'x');
+		$this->assertNotSame('', $list->getSearchExpression());
 		$this->search($search, '');
 
-		$this->assertSame('', $list->getSearchCondition());
+		$this->assertSame('', $list->getSearchExpression());
+		$this->assertSame('id = 1', $list->getSearchCondition());
+	}
+
+	public function testSearch_keepsTheSearchConditionOfTheListView()
+	{
+		$search = $this->newSearch();
+		$list = $this->newList();
+		$list->setSearchCondition('id > :id');
+		$list->setSearchParameters([':id' => 6]);
+		$this->page->runInit();
+		$this->page->runLoad();
+
+		$search->getSearchText()->setText('note');
+		$search->getSearchButton()->onCommand($this->command('search'));
+		$this->page->runPreRender();
+
+		$this->assertSame('id > :id', $list->getSearchCondition());
+		$this->assertSame(3, $list->getList()->getVirtualItemCount());
+		$names = array_map(fn ($item) => $item->getData()->item_name, $list->getList()->getItems()->toArray());
+		$this->assertSame(['item 08', 'item 10', 'item 12'], $names);
 	}
 
 	public function testSearch_limitedToSearchableFields()
@@ -107,15 +129,15 @@ class TScaffoldSearchTest extends ScaffoldTestCase
 
 		$search->setSearchableFields('item_name');
 		$this->search($search, '03');
-		$this->assertSame("((\"item_name\" LIKE '%03%' ESCAPE '\\'))", $list->getSearchCondition());
+		$this->assertSame("((\"item_name\" LIKE '%03%' ESCAPE '\\'))", $list->getSearchExpression());
 
 		$search->setSearchableFields(' item_name ,notes ');
 		$this->search($search, '03');
-		$this->assertSame("((\"item_name\" LIKE '%03%' ESCAPE '\\') OR (\"notes\" LIKE '%03%' ESCAPE '\\'))", $list->getSearchCondition());
+		$this->assertSame("((\"item_name\" LIKE '%03%' ESCAPE '\\') OR (\"notes\" LIKE '%03%' ESCAPE '\\'))", $list->getSearchExpression());
 
 		$search->setSearchableFields('   ');
 		$this->search($search, '03');
-		$this->assertStringContainsString('"price" LIKE', $list->getSearchCondition());
+		$this->assertStringContainsString('"price" LIKE', $list->getSearchExpression());
 	}
 
 	public function testSearch_withoutListViewBubbles()

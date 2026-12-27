@@ -96,7 +96,7 @@ class TScaffoldListView extends TScaffoldBase
 	 */
 	protected function loadRecordData()
 	{
-		$search = new TActiveRecordCriteria($this->getSearchCondition(), $this->getSearchParameters());
+		$search = new TActiveRecordCriteria($this->getRecordCondition(), $this->getSearchParameters());
 		$list = $this->getList();
 		$list->setVirtualItemCount($this->getRecordFinder()->count($search));
 		$finder = $this->getRecordFinder();
@@ -117,7 +117,7 @@ class TScaffoldListView extends TScaffoldBase
 		if ($offset + $limit > $total) {
 			$limit = $total - $offset;
 		}
-		$criteria = new TActiveRecordCriteria($this->getSearchCondition(), $this->getSearchParameters());
+		$criteria = new TActiveRecordCriteria($this->getRecordCondition(), $this->getSearchParameters());
 		if ($limit > 0) {
 			$criteria->setLimit($limit);
 			if ($offset <= $total) {
@@ -132,7 +132,9 @@ class TScaffoldListView extends TScaffoldBase
 	}
 
 	/**
-	 * @param string $value search condition, the SQL string after the WHERE clause.
+	 * @param string $value search condition, the SQL string after the WHERE clause. A
+	 *   {@see TScaffoldSearch} control leaves it unchanged and narrows it with
+	 *   {@see setSearchExpression() SearchExpression}.
 	 */
 	public function setSearchCondition($value)
 	{
@@ -145,6 +147,51 @@ class TScaffoldListView extends TScaffoldBase
 	public function getSearchCondition()
 	{
 		return $this->getViewState('SearchCondition');
+	}
+
+	/**
+	 * @param string $value the SQL expression of the search terms a {@see TScaffoldSearch}
+	 *   control entered; an empty string clears the search.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function setSearchExpression($value)
+	{
+		$this->setViewState('SearchExpression', (string) $value, '');
+	}
+
+	/**
+	 * @return string the SQL expression of the search terms; the list shows the records
+	 *   that match both this and {@see getSearchCondition() SearchCondition}.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function getSearchExpression()
+	{
+		return $this->getViewState('SearchExpression', '');
+	}
+
+	/**
+	 * Returns the condition of the count and the page query.
+	 *
+	 * | SearchCondition | SearchExpression | Result |
+	 * |---|---|---|
+	 * | empty | empty | SearchCondition |
+	 * | set | empty | SearchCondition |
+	 * | empty | set | SearchExpression |
+	 * | set | set | `(SearchCondition) AND (SearchExpression)` |
+	 * @return ?string the SQL condition.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function getRecordCondition()
+	{
+		$condition = $this->getSearchCondition();
+		$expression = $this->getSearchExpression();
+		if ($expression === '') {
+			return $condition;
+		}
+		if ($condition === null || trim($condition) === '') {
+			return $expression;
+		}
+		return '(' . $condition . ') AND (' . $expression . ')';
 	}
 
 	/**
