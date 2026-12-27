@@ -271,6 +271,48 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(['id', 'username', 'score'], array_values(array_map(fn ($p) => $p->getName(), array_filter($class->getProperties(\ReflectionProperty::IS_PUBLIC), fn ($p) => !$p->isStatic()))));
 	}
 
+	public function testActionGenerate_mapsColumnNamesThatAreNotIdentifiers()
+	{
+		$file = $this->recordFile('ArActionOddColumnRecord');
+		$this->memoryConnection('CREATE TABLE "odd-table" (id INTEGER PRIMARY KEY, "first name" TEXT, "2nd" TEXT, "first-name" TEXT, "a\'b" TEXT)');
+
+		$action = $this->newAction();
+		$this->assertTrue($action->actionGenerate(['generate', 'odd-table', self::ALIAS . '.records.ArActionOddColumnRecord']));
+		$this->assertSame('', $this->errorText($this->_out->flush()));
+
+		require $file;
+		$class = new \ReflectionClass('ArActionOddColumnRecord');
+		$this->assertSame('odd-table', $class->getConstant('TABLE'));
+		$this->assertSame(
+			['first name' => 'first_name', '2nd' => '_2nd', 'first-name' => 'first_name_2', "a'b" => 'a_b'],
+			$class->getStaticPropertyValue('COLUMN_MAPPING')
+		);
+		$this->assertSame(
+			['id', 'first_name', '_2nd', 'first_name_2', 'a_b'],
+			array_values(array_map(fn ($p) => $p->getName(), array_filter($class->getProperties(\ReflectionProperty::IS_PUBLIC), fn ($p) => !$p->isStatic() && $p->getDeclaringClass()->getName() === 'ArActionOddColumnRecord')))
+		);
+	}
+
+	public function testGenerateClass_escapesTheTableName()
+	{
+		$generate = new \ReflectionMethod(TActiveRecordAction::class, 'generateClass');
+		$source = $generate->invoke($this->newAction(), ["\tpublic \$id;"], "it's\\", 'QuotedRecord');
+
+		$this->assertStringContainsString("const TABLE='it\\'s\\\\';", $source);
+	}
+
+	public function testActionGenerate_rejectsClassNameThatIsNotAnIdentifier()
+	{
+		$file = $this->recordFile('9Lives');
+		$this->memoryConnection('CREATE TABLE lives (id INTEGER PRIMARY KEY)');
+
+		$action = $this->newAction();
+		$action->actionGenerate(['generate', 'lives', self::ALIAS . '.records.9Lives']);
+
+		$this->assertStringContainsString('"9Lives" is not a valid class name.', $this->errorText($this->_out->flush()));
+		$this->assertFileDoesNotExist($file);
+	}
+
 	public function testActionGenerate_stampsGenerationTimeOnTwentyFourHourClock()
 	{
 		$file = $this->recordFile('StampRecord');

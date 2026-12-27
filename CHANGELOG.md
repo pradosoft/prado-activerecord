@@ -36,6 +36,7 @@ The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosof
 
 - `TActiveRecord::copyFrom()` copies an object's public properties only. It read the object with `get_object_vars()`, which, called in a `TComponent`, also returned the protected properties of a `TComponent` source, so copying from another record took over its record state and connection.
 - `docs/scaffold.md` lists the `sqlsrv` and `dblib` drivers under `TSqlSrvScaffoldInput`.
+- `prado-cli activerecord/generate` writes a class that parses for any table. A column whose name is not a PHP identifier, such as `first name` or `2nd`, gets a valid property name and a `$COLUMN_MAPPING` entry; the name was written into the class unchanged. The table name is written as an escaped string. A class name that is not a PHP identifier is refused, and a file that cannot be written is reported.
 - The Scaffold edit view saves a blank text box as `NULL` for a nullable column whose PHP type is not `string`, such as an integer or decimal column. It saved an empty string, which PostgreSQL rejects for numeric types (#10).
 
 ## [1.0.0] - 2026-10-25
