@@ -517,8 +517,9 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	 */
 	protected function createFkObject($type, $row, $foreignKeys)
 	{
-		$obj = TActiveRecord::createRecord($type, $row);
-		$obj->setDbConnection($this->getContext()->getForeignRecordFinder()->getDbConnection());
+		$finder = $this->getContext()->getForeignRecordFinder();
+		$obj = TActiveRecord::createRecord($type, $finder->getDeclaredColumnData($row));
+		$obj->setDbConnection($finder->getDbConnection());
 		if (count($this->_association_columns) > 0) {
 			$i = 0;
 			foreach ($foreignKeys as $ref => $fk) {
