@@ -527,6 +527,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 			}
 		}
 		$obj->acceptRecordChanges();
+		$obj->getRecordGateway()->updateRecordKeys($obj);
 		return $obj;
 	}
 

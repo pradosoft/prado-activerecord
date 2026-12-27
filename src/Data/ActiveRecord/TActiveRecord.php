@@ -225,6 +225,13 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	protected $_recordState = 0; // use protected so that serialization is fine
 
 	/**
+	 * @var ?array<string, mixed> primary key column name => value of the row this record
+	 *   was last read from or written to; null when unknown.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected $_recordKeys; // use protected so that serialization is fine
+
+	/**
 	 * This static variable defines the column mapping.
 	 * The keys are physical column names as defined in database,
 	 * and the values are logical column names as defined as public variable/property names
@@ -596,7 +603,33 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Returns the primary key of the row this record was last read from or written to.
+	 * {@see save()} and {@see delete()} select the row by these values, so a record
+	 * whose primary key properties changed updates or deletes the row it came from.
+	 * @return ?array<string, mixed> primary key column name => value; null for a new record
+	 *   and for a record that {@see createRecord()} built without a finder.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function getRecordKeys(): ?array
+	{
+		return $this->_recordKeys;
+	}
+
+	/**
+	 * Sets the primary key of the row this record represents. The gateway sets it
+	 * for each record a finder reads and after each row it writes.
+	 * @param ?array<string, mixed> $value primary key column name => value; null when unknown.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function setRecordKeys(?array $value): void
+	{
+		$this->_recordKeys = $value;
+	}
+
+	/**
 	 * Saves the current record to the database, insert or update is automatically determined.
+	 * An update selects the row by {@see getRecordKeys()} and writes the primary key
+	 * columns whose values changed.
 	 * @return bool true if record was saved successfully, false otherwise.
 	 */
 	public function save()
@@ -623,7 +656,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Deletes the current record from the database. Once deleted, this object
-	 * can not be saved again in the same instance.
+	 * can not be saved again in the same instance. The row is selected by
+	 * {@see getRecordKeys()}.
 	 * @return bool true if the record was deleted successfully, false otherwise.
 	 */
 	public function delete()
@@ -798,6 +832,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if ($record !== null) {
 			$record->setDbConnection($this->getDbConnection());
 			$record->acceptRecordChanges();
+			$this->getRecordGateway()->updateRecordKeys($record);
 		}
 		return $record;
 	}

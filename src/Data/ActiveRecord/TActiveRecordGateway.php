@@ -535,6 +535,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		if ($result) {
 			$this->updatePostInsert($record, null, $insertId);
+			$this->updateRecordKeys($record, $this->getCommand($record)->getTableInfo());
 			$record->acceptRecordChanges();
 		}
 		//$this->updateAssociatedRecords($record);
@@ -645,6 +646,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		if ($result !== false) {
 			$this->updatePostInsert($record, $conflictColumns, $insertId);
+			$this->updateRecordKeys($record, $this->getCommand($record)->getTableInfo());
 			// The row may hold values of an existing row, which the record does not know.
 			$record->setRecordSnapshot(null);
 		}
@@ -671,6 +673,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		if ($result !== false) {
 			$this->updatePostInsert($record, $conflictColumns, $insertId);
+			$this->updateRecordKeys($record, $this->getCommand($record)->getTableInfo());
 			// The row may hold values of an existing row, which the record does not know.
 			$record->setRecordSnapshot(null);
 		}
@@ -678,22 +681,39 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
-	 * Update the record. The columns that differ from the row the record was read from
-	 * are written ({@see TActiveRecord::getIsColumnModified()}); a record without a
-	 * snapshot writes every column. No statement runs when no column differs.
+	 * Update the record. The row is selected by the key the record was read with
+	 * ({@see TActiveRecord::getRecordKeys()}), and a primary key column whose value
+	 * changed since is written. A schemaless table selects the row by the current values.
+	 * The columns that differ from the row the record was read from are written
+	 * ({@see TActiveRecord::getIsColumnModified()}); a record without a snapshot writes
+	 * every column. No statement runs when no column differs.
 	 * @param TActiveRecord $record dirty record.
 	 * @return bool|int number of rows affected, or true when no column differs.
 	 */
 	public function update(TActiveRecord $record)
 	{
 		//$this->updateAssociatedRecords($record,true);
-		[$data, $keys] = $this->getUpdateValues($record);
-		$data = $this->getModifiedValues($record, $data);
-		if (count($data) === 0) {
+		[$data, $current] = $this->getUpdateValues($record);
+		$command = $this->getCommand($record);
+		$tableInfo = $command->getTableInfo();
+		[$values, $keys] = $this->applyRecordKeys($record, $data, $current);
+		$keysChanged = $keys !== $current && !$this->getIsSchemaless($tableInfo);
+		$values = $this->getModifiedValues($record, $keysChanged ? $values : $data);
+		if (count($values) === 0) {
 			return true;
 		}
-		$result = $this->getCommand($record)->updateByPk($data, $keys);
+		if ($keysChanged) {
+			// The key columns are both written and matched, so the condition binds by position.
+			$conditions = [];
+			foreach ($keys as $name => $value) {
+				$conditions[] = $tableInfo->getColumn($name)->getColumnName() . ' = ?';
+			}
+			$result = $command->update($values, new TSqlCriteria(implode(' AND ', $conditions), array_values($keys)));
+		} else {
+			$result = $command->updateByPk($values, $current);
+		}
 		if ($result) {
+			$record->setRecordKeys($current);
 			$record->acceptRecordChanges();
 		}
 		//$this->updateAssociatedRecords($record);
@@ -713,6 +733,64 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return $values;
 		}
 		return array_filter($values, fn ($name) => $record->getIsColumnModified((string) $name), ARRAY_FILTER_USE_KEY);
+	}
+
+	/**
+	 * Stores the record's current primary key values as the key of its row.
+	 * @param TActiveRecord $record a record read from or written to the database.
+	 * @param ?\Prado\Data\Common\IDataTableInfo $tableInfo the record's table; null reads it from the record.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function updateRecordKeys(TActiveRecord $record, $tableInfo = null): void
+	{
+		$tableInfo ??= $this->getRecordTableInfo($record);
+		$keys = [];
+		foreach ($tableInfo->getPrimaryKeys() as $name) {
+			$keys[$name] = $record->getColumnValue($name);
+		}
+		$record->setRecordKeys($keys);
+	}
+
+	/**
+	 * Selects the row to update by the key the record was read with.
+	 * A primary key column whose value changed since moves to the update values,
+	 * and the key the record was read with takes its place in the row selection.
+	 * A record without stored keys, or with keys for other columns, is unchanged.
+	 * @param TActiveRecord $record the record to update.
+	 * @param array $values column name => value to write.
+	 * @param array $primary primary key column name => current value.
+	 * @return array{0: array, 1: array} the update values and the row selection.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function applyRecordKeys(TActiveRecord $record, array $values, array $primary): array
+	{
+		$loaded = $record->getRecordKeys();
+		if ($loaded === null || array_keys($loaded) !== array_keys($primary)) {
+			return [$values, $primary];
+		}
+		foreach ($primary as $name => $value) {
+			if (!$this->isSameKeyValue($loaded[$name], $value)) {
+				$values[$name] = $value;
+				$primary[$name] = $loaded[$name];
+			}
+		}
+		return [$values, $primary];
+	}
+
+	/**
+	 * Compares two primary key values. Scalars compare as strings, because a driver
+	 * may return an integer key as a string.
+	 * @param mixed $a the first value.
+	 * @param mixed $b the second value.
+	 * @return bool true when both name the same key value.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function isSameKeyValue($a, $b): bool
+	{
+		if (is_scalar($a) && is_scalar($b)) {
+			return (string) $a === (string) $b;
+		}
+		return $a === $b;
 	}
 
 	/**
@@ -786,13 +864,19 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
-	 * Delete the record.
+	 * Delete the record. The row is selected by the key the record was read with
+	 * ({@see TActiveRecord::getRecordKeys()}), else by its current primary key values.
 	 * @param TActiveRecord $record record to be deleted.
 	 * @return int number of rows affected.
 	 */
 	public function delete(TActiveRecord $record)
 	{
-		return $this->getCommand($record)->deleteByPk($this->getPrimaryKeyValues($record));
+		$primary = $this->getPrimaryKeyValues($record);
+		$loaded = $record->getRecordKeys();
+		if ($loaded !== null && array_keys($loaded) === array_keys($primary)) {
+			$primary = $loaded;
+		}
+		return $this->getCommand($record)->deleteByPk($primary);
 	}
 
 	protected function getPrimaryKeyValues(TActiveRecord $record)
