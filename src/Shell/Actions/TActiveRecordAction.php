@@ -247,15 +247,27 @@ class TActiveRecordAction extends TShellAction
 				return false;
 			} else {
 				$properties = [];
+				$mapping = [];
 				foreach ($tableInfo->getColumns() as $field => $column) {
-					$properties[] = $this->generateProperty($field, $column);
+					$name = $this->getPropertyName((string) $field, array_values($mapping));
+					if ($name !== (string) $field) {
+						$mapping[(string) $field] = $name;
+					}
+					$properties[] = $this->generateProperty($name, $column);
 				}
 			}
 
 			$classname = basename($output, '.php');
-			$class = $this->generateClass($properties, $tablename, $classname);
+			if (!$this->isIdentifier($classname)) {
+				$this->_outWriter->writeError('"' . $classname . '" is not a valid class name.');
+				return false;
+			}
+			$class = $this->generateClass($properties, $tablename, $classname, $mapping);
 			$this->_outWriter->writeLine("  Writing class $classname to file $output");
-			file_put_contents($output, $class);
+			if (file_put_contents($output, $class) === false) {
+				$this->_outWriter->writeError('Unable to write file ' . $output . '.');
+				return false;
+			}
 		} else {
 			$this->writeConnectionError($config);
 		}
@@ -265,8 +277,46 @@ class TActiveRecordAction extends TShellAction
 	/**
 	 * @param string $field php variable name
 	 * @param \Prado\Data\Common\TDbTableColumn $column database column name
+	 * @param string $name
 	 * @return string
 	 */
+	/**
+	 * @param string $name the name to check.
+	 * @return bool true when the name is a PHP identifier: a class or property name.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function isIdentifier(string $name): bool
+	{
+		return preg_match('/^[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*$/', $name) === 1;
+	}
+
+	/**
+	 * Returns the property name for a column. A column name that is a PHP identifier
+	 * is the property name. Any other name has each invalid character replaced by an
+	 * underscore and gets a leading underscore when it starts with a digit; the class
+	 * maps the column to it in `$COLUMN_MAPPING`. A name that is `this` or already
+	 * taken gets a numeric suffix.
+	 * @param string $field the column name.
+	 * @param string[] $taken the property names generated for other mapped columns.
+	 * @return string the property name.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function getPropertyName(string $field, array $taken = []): string
+	{
+		if ($this->isIdentifier($field) && $field !== 'this') {
+			return $field;
+		}
+		$name = preg_replace('/[^A-Za-z0-9_\x80-\xff]/', '_', $field);
+		if ($name === '' || preg_match('/^[0-9]/', $name)) {
+			$name = '_' . $name;
+		}
+		$base = $name;
+		for ($i = 2; $name === 'this' || in_array($name, $taken, true); $i++) {
+			$name = $base . '_' . $i;
+		}
+		return $name;
+	}
+
 	protected function generateProperty($field, $column)
 	{
 		$prop = '';
@@ -290,11 +340,21 @@ class TActiveRecordAction extends TShellAction
 	 * @param array $properties class varibles
 	 * @param string $tablename database table name
 	 * @param string $class php class name
+	 * @param array<string, string> $mapping column name => property name, for the columns whose
+	 *   name is not a PHP identifier. Parameter available since 1.1.0 of prado-activerecord.
 	 * @return string
 	 */
-	protected function generateClass($properties, $tablename, $class)
+	protected function generateClass($properties, $tablename, $class, $mapping = [])
 	{
 		$props = implode("\n", $properties);
+		if (!empty($mapping)) {
+			$entries = [];
+			foreach ($mapping as $column => $property) {
+				$entries[] = "\t\t" . var_export((string) $column, true) . ' => ' . var_export((string) $property, true) . ',';
+			}
+			$props = "\tpublic static \$COLUMN_MAPPING = [\n" . implode("\n", $entries) . "\n\t];\n\n" . $props;
+		}
+		$tablename = var_export((string) $tablename, true);
 		$date = date('Y-m-d H:i:s');
 		return <<<EOD
 			<?php
@@ -303,7 +363,7 @@ class TActiveRecordAction extends TShellAction
 			 */
 			class $class extends TActiveRecord
 			{
-				const TABLE='$tablename';
+				const TABLE=$tablename;
 
 			$props
 
