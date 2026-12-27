@@ -58,6 +58,7 @@ The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosof
 
 - A chain of `with<Property>()` calls keeps its relations in its own objects. The relations were queued in a static stack, so a chain that was built and not yet run, or never run, added its relations to the next finder call that went through a relation (#6). A chain can be kept, run later, and run more than once.
 - `TActiveRecord::copyFrom()` copies an object's public properties only. It read the object with `get_object_vars()`, which, called in a `TComponent`, also returned the protected properties of a `TComponent` source, so copying from another record took over its record state and connection.
+- `TScaffoldSearch` keeps the `SearchCondition` of its list view. It replaced the condition with the search terms, so a page's own filter, such as `owner_id = ?`, was dropped on the first search and an empty search showed every row. The search terms go to the new `TScaffoldListView::SearchExpression`, and the list shows the records that match both.
 - `docs/scaffold.md` lists the `sqlsrv` and `dblib` drivers under `TSqlSrvScaffoldInput`.
 - The Scaffold edit view saves a blank text box as `NULL` for a nullable column whose PHP type is not `string`, such as an integer or decimal column. It saved an empty string, which PostgreSQL rejects for numeric types (#10).
 

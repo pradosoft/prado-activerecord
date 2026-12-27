@@ -72,8 +72,9 @@ class TScaffoldSearch extends TScaffoldBase
 	}
 
 	/**
-	 * Sets the SearchCondition of the TScaffoldListView as the search terms
-	 * given by the text of the search text box.
+	 * Sets the SearchExpression of the TScaffoldListView to the search terms
+	 * given by the text of the search text box. The SearchCondition of the
+	 * list view stays as the page set it.
 	 * @param mixed $sender
 	 * @param mixed $param
 	 */
@@ -81,7 +82,7 @@ class TScaffoldSearch extends TScaffoldBase
 	{
 		if (strtolower($param->getCommandName()) === 'search') {
 			if (($list = $this->getListView()) !== null) {
-				$list->setSearchCondition($this->createSearchCondition());
+				$list->setSearchExpression($this->createSearchCondition());
 				return false;
 			}
 		}
