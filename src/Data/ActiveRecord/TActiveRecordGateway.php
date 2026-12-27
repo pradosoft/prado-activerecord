@@ -88,6 +88,11 @@ class TActiveRecordGateway extends \Prado\TComponent
 	private \WeakMap $_meta;
 	private $_commandBuilders = [];
 	private $_currentRecord;
+	/**
+	 * @var array<int, array{0: bool, 1: mixed}> one entry per insert in progress, innermost
+	 *   last: whether the generated key was read, and the key.
+	 */
+	private $_insertIds = [];
 
 	/**
 	 * Constant name for specifying optional table name in TActiveRecord.
@@ -281,14 +286,59 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * by setting the {@see \Prado\Data\DataGateway\TDataGatewayEventParameter::setResult Result} property.
 	 * This method also raises the OnCreateCommand event on the ActiveRecord
 	 * object calling this gateway.
+	 * The generated key of an insert is read before the event is raised, so a handler
+	 * that inserts another row leaves the key of the first insert unchanged.
 	 * @param TDataGatewayCommand $sender originator
 	 * @param \Prado\Data\DataGateway\TDataGatewayResultEventParameter $param
 	 */
 	public function onExecuteCommand($sender, $param)
 	{
+		$this->captureInsertId($sender, $param);
 		$this->raiseEvent('OnExecuteCommand', $this, $param);
 		if ($this->_currentRecord !== null) {
 			$this->_currentRecord->onExecuteCommand($param);
+		}
+	}
+
+	/**
+	 * Starts an insert. The next executed command is the insert statement, and
+	 * {@see captureInsertId()} reads its generated key.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function beginInsert(): void
+	{
+		$this->_insertIds[] = [false, null];
+	}
+
+	/**
+	 * Ends the insert that {@see beginInsert()} started.
+	 * @return array{0: bool, 1: mixed} whether the generated key was read, and the key.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function endInsert(): array
+	{
+		return array_pop($this->_insertIds) ?? [false, null];
+	}
+
+	/**
+	 * Reads the generated key of the innermost insert when its statement wrote a row.
+	 * The key is read once per insert, from the command that executed the statement.
+	 * @param TDataGatewayCommand $sender the command that executed the statement.
+	 * @param \Prado\Data\DataGateway\TDataGatewayResultEventParameter $param the execution result.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function captureInsertId($sender, $param): void
+	{
+		$last = count($this->_insertIds) - 1;
+		if ($last < 0 || $this->_insertIds[$last][0]) {
+			return;
+		}
+		$result = $param->getResult();
+		if (is_int($result) && $result > 0) {
+			$this->_insertIds[$last] = [true, $sender->getLastInsertID()];
+		} else {
+			// No row was written or the result is not a row count; the key is read after the command returns.
+			$this->_insertIds[$last] = [true, null];
 		}
 	}
 
@@ -475,9 +525,16 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public function insert(TActiveRecord $record)
 	{
 		//$this->updateAssociatedRecords($record,true);
-		$result = $this->getCommand($record)->insert($this->getInsertValues($record));
+		$command = $this->getCommand($record);
+		$values = $this->getInsertValues($record);
+		$this->beginInsert();
+		try {
+			$result = $command->insert($values);
+		} finally {
+			[, $insertId] = $this->endInsert();
+		}
 		if ($result) {
-			$this->updatePostInsert($record);
+			$this->updatePostInsert($record, null, $insertId);
 			$record->acceptRecordChanges();
 		}
 		//$this->updateAssociatedRecords($record);
@@ -489,14 +546,16 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * When the driver reports no ID, the conflict columns find the written row.
 	 * @param TActiveRecord $record record for insertion
 	 * @param ?array $conflictColumns the conflict target columns of an insertOrIgnore() or upsert().
+	 * @param mixed $insertId the generated key read when the statement executed; null reads it
+	 *   from the connection. Parameter available since 1.1.0 of prado-activerecord.
 	 */
-	protected function updatePostInsert($record, ?array $conflictColumns = null)
+	protected function updatePostInsert($record, ?array $conflictColumns = null, $insertId = null)
 	{
 		$command = $this->getCommand($record);
 		$tableInfo = $command->getTableInfo();
 		foreach ($tableInfo->getColumns() as $name => $column) {
 			if ($column->hasSequence()) {
-				$value = $command->getLastInsertID();
+				$value = $insertId ?? $command->getLastInsertID();
 				if (!$value && !empty($conflictColumns)) {
 					$value = $this->findConflictRowValue($record, $conflictColumns, $name);
 				}
@@ -578,9 +637,14 @@ class TActiveRecordGateway extends \Prado\TComponent
 	{
 		$command = $this->getCommand($record);
 		$values = $this->getInsertValues($record);
-		$result = $conflictColumns === null ? $command->insertOrIgnore($values) : $command->upsert($values, [], $conflictColumns);
+		$this->beginInsert();
+		try {
+			$result = $conflictColumns === null ? $command->insertOrIgnore($values) : $command->upsert($values, [], $conflictColumns);
+		} finally {
+			[, $insertId] = $this->endInsert();
+		}
 		if ($result !== false) {
-			$this->updatePostInsert($record, $conflictColumns);
+			$this->updatePostInsert($record, $conflictColumns, $insertId);
 			// The row may hold values of an existing row, which the record does not know.
 			$record->setRecordSnapshot(null);
 		}
@@ -597,9 +661,16 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function upsert(TActiveRecord $record, ?array $updateData = null, ?array $conflictColumns = null): mixed
 	{
-		$result = $this->getCommand($record)->upsert($this->getInsertValues($record), $updateData, $conflictColumns);
+		$command = $this->getCommand($record);
+		$values = $this->getInsertValues($record);
+		$this->beginInsert();
+		try {
+			$result = $command->upsert($values, $updateData, $conflictColumns);
+		} finally {
+			[, $insertId] = $this->endInsert();
+		}
 		if ($result !== false) {
-			$this->updatePostInsert($record, $conflictColumns);
+			$this->updatePostInsert($record, $conflictColumns, $insertId);
 			// The row may hold values of an existing row, which the record does not know.
 			$record->setRecordSnapshot(null);
 		}
