@@ -111,6 +111,37 @@ class ForeignKeyTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals($albums[1]->Tracks[1]->song_name, 'Track B');
 	}
 
+	/**
+	 * A chain of with calls that is built and run later keeps its relations to itself (#6).
+	 */
+	public function test_deferred_chain_does_not_affect_another_finder_call()
+	{
+		$chain = Album::finder()->withTracks()->withArtists();
+
+		$artists = Artist::finder()->withAlbums()->findAll();
+		$this->assertGreaterThan(0, count($artists));
+		$this->assertGreaterThan(0, count($artists[0]->Albums));
+
+		$tracks = Track::finder()->findAll();
+		$this->assertGreaterThan(0, count($tracks));
+
+		foreach ([1, 2] as $run) {
+			$albums = $chain->findAll();
+			$this->assertCount(2, $albums);
+			$this->assertGreaterThan(0, count($albums[0]->Tracks));
+			$this->assertGreaterThan(0, count($albums[0]->Artists));
+		}
+	}
+
+	public function test_abandoned_chain_does_not_affect_a_later_chain()
+	{
+		Album::finder()->withTracks()->withArtists();
+
+		$tracks = Track::finder()->withAlbum()->findAll();
+		$this->assertGreaterThan(0, count($tracks));
+		$this->assertInstanceOf(Album::class, $tracks[0]->Album);
+	}
+
 	public function test_has_one()
 	{
 		$albums = Album::finder()->with_cover()->findAll();
