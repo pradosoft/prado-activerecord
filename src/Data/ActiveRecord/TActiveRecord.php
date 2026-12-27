@@ -747,11 +747,17 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * Populates a new record with the query result.
 	 * This is a wrapper of {@see createRecord}. The new record uses the connection
 	 * of this finder, so it saves to the database it was read from.
+	 * A result column the record class does not declare is left out
+	 * ({@see getDeclaredColumnData()}), so a column added to the table does not
+	 * affect a record class that has no property for it.
 	 * @param array $data name value pair of record data
 	 * @return TActiveRecord object record, null if data is empty.
 	 */
 	protected function populateObject($data)
 	{
+		if (is_array($data)) {
+			$data = $this->getDeclaredColumnData($data);
+		}
 		$record = self::createRecord($this::class, $data);
 		if ($record !== null) {
 			$record->setDbConnection($this->getDbConnection());
@@ -887,8 +893,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Find records using full SQL, returns corresponding record object.
-	 * The names of the column retrieved must be defined in your Active Record
-	 * class.
+	 * A retrieved column that the Active Record class does not declare is ignored.
 	 * @param string $sql select SQL
 	 * @param array $parameters
 	 * @return TActiveRecord null if no result is returned.
@@ -904,8 +909,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Find records using full SQL, returns corresponding record object.
-	 * The names of the column retrieved must be defined in your Active Record
-	 * class.
+	 * A retrieved column that the Active Record class does not declare is ignored.
 	 * @param string $sql select SQL
 	 * @param array $parameters
 	 * @return array matching active records. Empty array is returned if no result is found.
@@ -1246,6 +1250,38 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Returns whether the record class declares a column: a public property, a
+	 * {@see $COLUMN_MAPPING} entry, a property with a getter, or a relation.
+	 * Column names match without regard to case.
+	 * @param string $columnName the column name (as defined in database schema)
+	 * @return bool true when {@see getColumnValue()} and {@see setColumnValue()} accept the column.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function hasRecordColumn(string $columnName): bool
+	{
+		return isset(self::$_columnMapping[$this::class][strtolower($columnName)])
+			|| $this->hasRecordRelation($columnName)
+			|| $this->canGetProperty($columnName);
+	}
+
+	/**
+	 * Returns the entries of a result row whose columns the record class declares.
+	 * @param array $data column name => value.
+	 * @return array the entries for which {@see hasRecordColumn()} is true.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function getDeclaredColumnData(array $data): array
+	{
+		$mapping = self::$_columnMapping[$this::class];
+		foreach ($data as $name => $value) {
+			if (!isset($mapping[strtolower((string) $name)]) && !$this->hasRecordColumn((string) $name)) {
+				unset($data[$name]);
+			}
+		}
+		return $data;
+	}
+
+	/**
 	 * @param string $property relation property name
 	 * @return array relation definition for the specified property
 	 * @since 3.1.2
@@ -1295,6 +1331,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Returns record data as an associative array of column name => column value.
+	 * A table column the record class does not declare is left out.
 	 * @return array associative array of column name => column value.
 	 * @since 3.2.4
 	 */
@@ -1302,7 +1339,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$result = [];
 		foreach ($this->getRecordTableInfo()->getLowerCaseColumnNames() as $columnName) {
-			$result[$columnName] = $this->getColumnValue($columnName);
+			if ($this->hasRecordColumn($columnName)) {
+				$result[$columnName] = $this->getColumnValue($columnName);
+			}
 		}
 
 		return $result;
