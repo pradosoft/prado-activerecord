@@ -64,13 +64,22 @@ The name resolves against the record's connection. A missing table or view raise
 
 ## Columns and Properties
 
-Every column that a query returns needs a place to go. The record maps a column name to a property through `getColumnValue()` and `setColumnValue()`:
+The record maps a column name to a property through `getColumnValue()` and `setColumnValue()`:
 
 - The column name is a key in the static `$COLUMN_MAPPING` array → the mapped property name is used.
 - The column name matches a public property without regard to case → that property is used. A lower case property receives the upper case columns of Firebird, Oracle, and DB2.
 - Otherwise → the column name is the property name.
 
-The property is a public property, or a `TComponent` property defined by a getter/setter pair. A column with neither throws `TInvalidOperationException` (`component_property_undefined`) when a row is loaded. Properties that are not columns are allowed; the gateway reads only the columns the table metadata lists.
+The property is a public property, or a `TComponent` property defined by a getter/setter pair. A column with neither is not declared by the record class (`hasRecordColumn()` returns `false`):
+
+| Operation | Undeclared column |
+|---|---|
+| finder, `findBySql()` | left out of the record |
+| `save()` | left out of the insert and update; the database default applies to an insert |
+| `toArray()` | left out of the result |
+| constructor data, `copyFrom()`, `setColumnValue()` | throws `TInvalidOperationException` (`component_property_undefined`) |
+
+A column can therefore be added to a table before the record class declares it. Properties that are not columns are allowed; the gateway reads only the columns the table metadata lists.
 
 ### Column mapping
 
