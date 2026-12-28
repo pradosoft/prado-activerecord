@@ -61,6 +61,7 @@ The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosof
 - `TScaffoldSearch` keeps the `SearchCondition` of its list view. It replaced the condition with the search terms, so a page's own filter, such as `owner_id = ?`, was dropped on the first search and an empty search showed every row. The search terms go to the new `TScaffoldListView::SearchExpression`, and the list shows the records that match both.
 - `docs/scaffold.md` lists the `sqlsrv` and `dblib` drivers under `TSqlSrvScaffoldInput`.
 - `prado-cli activerecord/generate` writes a class that parses for any table. A column whose name is not a PHP identifier, such as `first name` or `2nd`, gets a valid property name and a `$COLUMN_MAPPING` entry; the name was written into the class unchanged. The table name is written as an escaped string. A class name that is not a PHP identifier is refused, and a file that cannot be written is reported.
+- The documentation matches the code in four places: the default table name is the class name without its namespace, an undeclared relation property runs its query on the first read only, an empty `HAS_ONE` relation is `null`, and a record that a finder loads uses the finder's connection. The Scaffold item template examples escape the record values they print.
 - The Scaffold edit view saves a blank text box as `NULL` for a nullable column whose PHP type is not `string`, such as an integer or decimal column. It saved an empty string, which PostgreSQL rejects for numeric types (#10).
 
 ## [1.0.0] - 2026-10-25
