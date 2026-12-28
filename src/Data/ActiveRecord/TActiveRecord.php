@@ -116,6 +116,11 @@ use ReflectionProperty;
  * fetched in a lazy way, which avoids unnecessary overhead if the foreign objects are not accessed
  * at all.
  *
+ * {@see transaction()} runs a function in a transaction, or in a savepoint of the
+ * active one. The events OnSaving, OnInserted, OnUpdated, OnSaved, OnDeleted, and
+ * OnLoaded follow the life of a record; a record event is raised on the record and
+ * on the finder of its class.
+ *
  * Since v3.1.2, new events OnInsert, OnUpdate and OnDelete are available.
  * The event OnInsert, OnUpdate and OnDelete methods are executed before
  * inserting, updating, and deleting the current record, respectively. You may override
@@ -903,6 +908,35 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Runs a function inside a transaction on the connection of the record class.
+	 * ```php
+	 * $order = OrderRecord::transaction(function () use ($data) {
+	 *     $order = new OrderRecord($data);
+	 *     $order->save();
+	 *     StockRecord::transaction(fn () => $order->reserveStock());   // a savepoint
+	 *     return $order;
+	 * });
+	 * ```
+	 *
+	 * | Connection state | Start | Function returns | Function throws |
+	 * |---|---|---|---|
+	 * | no transaction | begins one | commit | rollback, then the exception is thrown again |
+	 * | a transaction is active | sets a savepoint | releases the savepoint | rollback to the savepoint, then the exception is thrown again |
+	 *
+	 * A return value never rolls back, so a function throws to undo its writes. A
+	 * caller that catches the exception of a nested call keeps the outer transaction.
+	 * `TActiveRecord::transaction()` uses the connection of the record manager.
+	 * @param callable $work the function; it receives the connection.
+	 * @return mixed the value the function returns.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public static function transaction(callable $work): mixed
+	{
+		$connection = static::class === self::class ? self::getActiveDbConnection() : static::finder()->getDbConnection();
+		return self::getRecordManager()->getRecordGateway()->transaction($connection, $work);
+	}
+
+	/**
 	 * Saves the current record to the database, insert or update is automatically determined.
 	 * An update selects the row by {@see getRecordKeys()} and writes the primary key
 	 * columns whose values changed.
@@ -1019,15 +1053,29 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$gateway = $this->getRecordGateway();
 		$param = new TActiveRecordChangeEventParameter();
 		if ($this->_recordState === self::STATE_NEW) {
-			$this->onInsert($param);
-			if ($param->getIsValid() && $gateway->insert($this)) {
-				$this->_recordState = self::STATE_LOADED;
-				return true;
+			$this->onSaving($param);
+			if ($param->getIsValid()) {
+				$this->onInsert($param);
+			}
+			if ($param->getIsValid()) {
+				$modified = $this->getModifiedPropertyNames();
+				if ($gateway->insert($this)) {
+					$this->_recordState = self::STATE_LOADED;
+					$this->raiseSavedEvents(TActiveRecordSavedEventParameter::INSERT, $modified);
+					return true;
+				}
 			}
 		} elseif ($this->_recordState === self::STATE_LOADED) {
-			$this->onUpdate($param);
-			if ($param->getIsValid() && $gateway->update($this)) {
-				return true;
+			$this->onSaving($param);
+			if ($param->getIsValid()) {
+				$this->onUpdate($param);
+			}
+			if ($param->getIsValid()) {
+				$modified = $this->getModifiedPropertyNames();
+				if ($gateway->update($this)) {
+					$this->raiseSavedEvents(TActiveRecordSavedEventParameter::UPDATE, $modified);
+					return true;
+				}
 			}
 		} else {
 			throw new TActiveRecordException('ar_save_invalid', $this::class);
@@ -1050,6 +1098,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$this->onDelete($param);
 			if ($param->getIsValid() && $gateway->delete($this)) {
 				$this->_recordState = self::STATE_DELETED;
+				$this->onDeleted(new \Prado\TEventParameter());
 				return true;
 			}
 		} else {
@@ -1076,11 +1125,16 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$conflictColumns ??= static::CONFLICT_COLUMNS;
 		$param = new TActiveRecordChangeEventParameter();
-		$this->onInsert($param);
+		$this->onSaving($param);
 		if ($param->getIsValid()) {
+			$this->onInsert($param);
+		}
+		if ($param->getIsValid()) {
+			$modified = $this->getModifiedPropertyNames();
 			$result = $this->getRecordGateway()->insertOrIgnore($this, $conflictColumns);
 			if ($result !== false) {
 				$this->_recordState = self::STATE_LOADED;
+				$this->raiseSavedEvents(TActiveRecordSavedEventParameter::INSERT, $modified);
 				return $result;
 			}
 		}
@@ -1112,11 +1166,16 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$updateData = $updateData === null ? static::UPSERT_UPDATE_DATA : array_merge(static::UPSERT_UPDATE_DATA, $updateData);
 		}
 		$param = new TActiveRecordChangeEventParameter();
-		$this->onInsert($param);
+		$this->onSaving($param);
 		if ($param->getIsValid()) {
+			$this->onInsert($param);
+		}
+		if ($param->getIsValid()) {
+			$modified = $this->getModifiedPropertyNames();
 			$result = $this->getRecordGateway()->upsert($this, $updateData, $conflictColumns);
 			if ($result !== false) {
 				$this->_recordState = self::STATE_LOADED;
+				$this->raiseSavedEvents(TActiveRecordSavedEventParameter::UPSERT, $modified);
 				return $result;
 			}
 		}
@@ -1215,6 +1274,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$record->setDbConnection($this->getDbConnection());
 			$record->acceptRecordChanges();
 			$this->getRecordGateway()->updateRecordKeys($record);
+			$record->onLoaded(new \Prado\TEventParameter());
 		}
 		return $record;
 	}
@@ -1678,33 +1738,135 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * Raised before the record attempt to insert its data into the database.
-	 * To prevent the insert operation, set the TActiveRecordChangeEventParameter::IsValid parameter to false.
+	 * Raised before the record inserts its row: by {@see save()} on a new record,
+	 * {@see insertOrIgnore()}, and {@see upsert()}, after {@see onSaving OnSaving}.
+	 * A handler stops the insert by setting `IsValid` of the parameter to false.
 	 * @param TActiveRecordChangeEventParameter $param event parameter to be passed to the event handlers
 	 */
 	public function onInsert($param)
 	{
-		$this->raiseEvent('OnInsert', $this, $param);
+		$this->raiseRecordEvent('OnInsert', $param);
 	}
 
 	/**
-	 * Raised before the record attempt to delete its data from the database.
-	 * To prevent the delete operation, set the TActiveRecordChangeEventParameter::IsValid parameter to false.
+	 * Raised before the record deletes its row. A handler stops the delete by
+	 * setting `IsValid` of the parameter to false.
 	 * @param TActiveRecordChangeEventParameter $param event parameter to be passed to the event handlers
 	 */
 	public function onDelete($param)
 	{
-		$this->raiseEvent('OnDelete', $this, $param);
+		$this->raiseRecordEvent('OnDelete', $param);
 	}
 
 	/**
-	 * Raised before the record attempt to update its data in the database.
-	 * To prevent the update operation, set the TActiveRecordChangeEventParameter::IsValid parameter to false.
+	 * Raised before the record updates its row, after {@see onSaving OnSaving}. A
+	 * handler stops the update by setting `IsValid` of the parameter to false.
 	 * @param TActiveRecordChangeEventParameter $param event parameter to be passed to the event handlers
 	 */
 	public function onUpdate($param)
 	{
-		$this->raiseEvent('OnUpdate', $this, $param);
+		$this->raiseRecordEvent('OnUpdate', $param);
+	}
+
+	/**
+	 * Raised before an insert or an update, ahead of {@see onInsert OnInsert} or
+	 * {@see onUpdate OnUpdate}. A handler stops the write by setting `IsValid` of the
+	 * parameter to false; the other event is then not raised.
+	 * @param TActiveRecordChangeEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onSaving($param)
+	{
+		$this->raiseRecordEvent('OnSaving', $param);
+	}
+
+	/**
+	 * Raised after the record inserted its row, before {@see onSaved OnSaved}. The
+	 * record is loaded and holds the generated key.
+	 * @param TActiveRecordSavedEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onInserted($param)
+	{
+		$this->raiseRecordEvent('OnInserted', $param);
+	}
+
+	/**
+	 * Raised after the record updated its row, before {@see onSaved OnSaved}.
+	 * @param TActiveRecordSavedEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onUpdated($param)
+	{
+		$this->raiseRecordEvent('OnUpdated', $param);
+	}
+
+	/**
+	 * Raised after the record wrote its row with an insert, an update, or an upsert.
+	 * The transaction of the write, when there is one, is still open.
+	 * @param TActiveRecordSavedEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onSaved($param)
+	{
+		$this->raiseRecordEvent('OnSaved', $param);
+	}
+
+	/**
+	 * Raised after {@see delete()} deleted the row of the record.
+	 * @param \Prado\TEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onDeleted($param)
+	{
+		$this->raiseRecordEvent('OnDeleted', $param);
+	}
+
+	/**
+	 * Raised after a finder or a query built the record from a row. A new record has
+	 * no handlers of its own, so a handler attaches to the finder of the class.
+	 * @param \Prado\TEventParameter $param event parameter to be passed to the event handlers
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onLoaded($param)
+	{
+		$this->raiseRecordEvent('OnLoaded', $param);
+	}
+
+	/**
+	 * Raises a record event on the record, then on the finder of its class. The
+	 * record is the sender both times, so a handler on `RecordClass::finder()` serves
+	 * every record of the class.
+	 * @param string $name the event name.
+	 * @param \Prado\TEventParameter $param the event parameter.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function raiseRecordEvent(string $name, $param): void
+	{
+		if ($this->hasEventHandler($name)) {
+			$this->raiseEvent($name, $this, $param);
+		}
+		$finder = self::finder(static::class);
+		if ($finder !== $this && $finder->hasEventHandler($name)) {
+			$finder->raiseEvent($name, $this, $param);
+		}
+	}
+
+	/**
+	 * Raises the events that follow a write: {@see onInserted OnInserted} or
+	 * {@see onUpdated OnUpdated}, then {@see onSaved OnSaved}.
+	 * @param string $operation an operation of {@see TActiveRecordSavedEventParameter}.
+	 * @param string[] $modified the column properties that were modified before the write.
+	 */
+	private function raiseSavedEvents(string $operation, array $modified): void
+	{
+		$param = new TActiveRecordSavedEventParameter($operation, $modified);
+		if ($operation === TActiveRecordSavedEventParameter::INSERT) {
+			$this->onInserted($param);
+		} elseif ($operation === TActiveRecordSavedEventParameter::UPDATE) {
+			$this->onUpdated($param);
+		}
+		$this->onSaved($param);
 	}
 
 	/**

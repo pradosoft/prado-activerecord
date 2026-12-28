@@ -105,6 +105,11 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public const TABLE_METHOD = 'table';
 
 	/**
+	 * @var ?\WeakMap<object, int> the number of savepoints {@see transaction()} holds per connection.
+	 */
+	private ?\WeakMap $_savepoints = null;
+
+	/**
 	 * Record gateway constructor.
 	 * @param TActiveRecordManager $manager
 	 */
@@ -114,6 +119,130 @@ class TActiveRecordGateway extends \Prado\TComponent
 		$this->_tables = new \WeakMap();
 		$this->_meta = new \WeakMap();
 		parent::__construct();
+	}
+
+	/**
+	 * Runs a function inside a transaction on a connection. Without an active
+	 * transaction it begins one, commits it when the function returns, and rolls it
+	 * back when the function throws. Inside an active transaction it sets a savepoint,
+	 * releases it when the function returns, and rolls back to it when the function
+	 * throws. The exception is thrown again in both cases.
+	 *
+	 * A transaction that the function ends itself is left as it is.
+	 * @param TDbConnection $connection the connection.
+	 * @param callable $work the function; it receives the connection.
+	 * @return mixed the value the function returns.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function transaction(TDbConnection $connection, callable $work): mixed
+	{
+		$connection->setActive(true);
+		if ($connection->getCurrentTransaction() === null) {
+			$transaction = $connection->beginTransaction();
+			try {
+				$result = $work($connection);
+			} catch (\Throwable $e) {
+				if ($transaction->getActive()) {
+					try {
+						$transaction->rollback();
+					} catch (\Throwable) {
+						// The exception of the function is the one to report.
+					}
+				}
+				throw $e;
+			}
+			if ($transaction->getActive()) {
+				$transaction->commit();
+			}
+			return $result;
+		}
+		$this->_savepoints ??= new \WeakMap();
+		$depth = ($this->_savepoints[$connection] ?? 0) + 1;
+		$this->_savepoints[$connection] = $depth;
+		$name = 'arsp' . $depth;
+		try {
+			$this->createSavepoint($connection, $name);
+			$result = $work($connection);
+		} catch (\Throwable $e) {
+			if ($connection->getCurrentTransaction() !== null) {
+				try {
+					$this->rollbackSavepoint($connection, $name);
+				} catch (\Throwable) {
+					// The exception of the function is the one to report.
+				}
+			}
+			throw $e;
+		} finally {
+			$this->_savepoints[$connection] = $depth - 1;
+		}
+		if ($connection->getCurrentTransaction() !== null) {
+			$this->releaseSavepoint($connection, $name);
+		}
+		return $result;
+	}
+
+	/**
+	 * Sets a savepoint in the active transaction.
+	 *
+	 * | Driver | Statement |
+	 * |---|---|
+	 * | SQL Server | `SAVE TRANSACTION name` |
+	 * | DB2 | `SAVEPOINT name ON ROLLBACK RETAIN CURSORS` |
+	 * | any other | `SAVEPOINT name` |
+	 * @param TDbConnection $connection the connection.
+	 * @param string $name the savepoint name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function createSavepoint(TDbConnection $connection, string $name): void
+	{
+		$sql = match ($this->getSavepointDialect($connection)) {
+			'sqlsrv' => 'SAVE TRANSACTION ' . $name,
+			'ibm' => 'SAVEPOINT ' . $name . ' ON ROLLBACK RETAIN CURSORS',
+			default => 'SAVEPOINT ' . $name,
+		};
+		$connection->getPdoInstance()->exec($sql);
+	}
+
+	/**
+	 * Releases a savepoint. SQL Server and Oracle have no statement for it and keep
+	 * the savepoint until the transaction ends.
+	 * @param TDbConnection $connection the connection.
+	 * @param string $name the savepoint name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function releaseSavepoint(TDbConnection $connection, string $name): void
+	{
+		if (!in_array($this->getSavepointDialect($connection), ['sqlsrv', 'oci'], true)) {
+			$connection->getPdoInstance()->exec('RELEASE SAVEPOINT ' . $name);
+		}
+	}
+
+	/**
+	 * Rolls the active transaction back to a savepoint. The transaction stays open.
+	 * @param TDbConnection $connection the connection.
+	 * @param string $name the savepoint name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function rollbackSavepoint(TDbConnection $connection, string $name): void
+	{
+		$sql = $this->getSavepointDialect($connection) === 'sqlsrv'
+			? 'ROLLBACK TRANSACTION ' . $name
+			: 'ROLLBACK TO SAVEPOINT ' . $name;
+		$connection->getPdoInstance()->exec($sql);
+	}
+
+	/**
+	 * @param TDbConnection $connection the connection.
+	 * @return string `sqlsrv` for the SQL Server drivers, `oci`, `ibm`, or an empty string for the standard syntax.
+	 */
+	private function getSavepointDialect(TDbConnection $connection): string
+	{
+		$driver = strtolower((string) $connection->getDriverName());
+		return match ($driver) {
+			'sqlsrv', 'mssql', 'dblib' => 'sqlsrv',
+			'oci', 'ibm' => $driver,
+			default => '',
+		};
 	}
 
 	/**

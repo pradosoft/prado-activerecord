@@ -15,7 +15,8 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Finders](finders.md) | `find`, `findAll`, `findByPk`, `findAllByPks`, `findBySql`, `count`, `deleteAll`, dynamic finders, parameter binding, `TActiveRecordCriteria` |
 | [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `join()`, `groupBy()` and `rows()`, `with()` and nested eager loading, relations as queries |
 | [Relations](relations.md) | `$RELATIONS`, the four relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records |
-| [Events](events.md) | `OnInsert`, `OnUpdate`, `OnDelete`, `OnCreateCommand`, `OnExecuteCommand`, and their order during `save()` and `delete()` |
+| [Events](events.md) | `OnSaving`, `OnInsert`, `OnUpdate`, `OnDelete`, the after events `OnInserted`, `OnUpdated`, `OnSaved`, `OnDeleted`, `OnLoaded`, the command events, and their order during `save()` and `delete()` |
+| [Transactions](transactions.md) | `transaction()` (2.0): commit and rollback of a function, savepoints for nested calls, the statements per driver |
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |
 | [Command Line](cli.md) | `prado-cli activerecord/generate` and `activerecord/generate-all` |
 
@@ -79,3 +80,4 @@ The first element of a `$RELATIONS` entry is one of these `TActiveRecord` consta
 - [Mapping Attributes](attributes.md): declaring the table, columns, and relations with PHP attributes and typed properties, casts, change tracking, optimistic locking (2.0)
 - [Finders](finders.md): loading, counting, and deleting rows
 - [Queries](queries.md): the fluent query, eager loading, and relations as queries (2.0)
+- [Transactions](transactions.md): `transaction()` and savepoints (2.0)

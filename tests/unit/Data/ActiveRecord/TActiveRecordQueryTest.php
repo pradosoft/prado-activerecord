@@ -893,4 +893,28 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(TActiveRecordException::class);
 		QryPlayer::query()->selectRaw('1', 'x; DROP');
 	}
+
+	public function testOnLoaded_isRaisedForTheRecordsOfEveryRelationType()
+	{
+		$loaded = [];
+		$handler = function ($record) use (&$loaded) {
+			$loaded[] = $record::class;
+		};
+		foreach ([QryTeam::class, QryPlayer::class, QrySkill::class] as $class) {
+			$class::finder()->OnLoaded[] = $handler;
+		}
+		try {
+			QryPlayer::query()->where('name', 'ann')->with('team', 'skills')->all();
+			QryTeam::query()->where('name', 'blues')->with('players')->all();
+		} finally {
+			foreach ([QryTeam::class, QryPlayer::class, QrySkill::class] as $class) {
+				$class::finder()->getEventHandlers('OnLoaded')->clear();
+			}
+		}
+
+		$this->assertSame(
+			[QryPlayer::class, QryTeam::class, QrySkill::class, QrySkill::class, QryTeam::class, QryPlayer::class],
+			$loaded
+		);
+	}
 }

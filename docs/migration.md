@@ -67,6 +67,7 @@ A version 1 record class runs on 2.0. These behaviors differ:
 | `with<Property>()` and a condition declared on the relation | condition ignored | condition applied | pass a criteria to `with<Property>()` |
 | First read of a relation property on a record of a result of several | one query per record | one query for every record of the result | `LazyLoading="Single"` on `TActiveRecordConfig` |
 | A method call named as a relation, such as `$team->players()` | returns `null` | returns a `TActiveRecordQuery` over the related rows | none; rename a call that relied on `null` |
+| A handler of `OnInsert`, `OnUpdate`, or `OnDelete` attached to `RecordClass::finder()` | never called | called for every record of the class, with the record as sender | attach the handler to the record instance |
 
 New in 2.0 and optional: [mapping attributes, typed properties, casts, and change tracking](attributes.md), and [queries](queries.md).
 

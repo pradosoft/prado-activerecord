@@ -565,6 +565,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		}
 		$obj->acceptRecordChanges();
 		$obj->getRecordGateway()->updateRecordKeys($obj);
+		$obj->onLoaded(new \Prado\TEventParameter());
 		return $obj;
 	}
 
