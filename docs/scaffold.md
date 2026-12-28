@@ -60,7 +60,7 @@ Subproperties reach the children from the template:
 ```xml
 <com:TScaffoldView RecordClass="UserRecord">
     <prop:ListView.List.ItemTemplate>
-        <%# $this->Data->username %>
+        <%# htmlspecialchars((string) $this->Data->username) %>
         <com:TLinkButton Text="Edit" CommandName="edit" />
     </prop:ListView.List.ItemTemplate>
 </com:TScaffoldView>
@@ -100,7 +100,7 @@ The default item template renders every column through `htmlspecialchars()` in a
 <com:TScaffoldListView RecordClass="UserRecord" EditViewID="editView"
     SearchCondition="active = ?" SearchParameters="1">
     <prop:List.ItemTemplate>
-        <strong><%# $this->Data->username %></strong> <%# $this->Data->email %>
+        <strong><%# htmlspecialchars((string) $this->Data->username) %></strong> <%# htmlspecialchars((string) $this->Data->email) %>
         <com:TButton Text="Edit" CommandName="edit" CausesValidation="false" />
         <com:TButton Text="Delete" CommandName="delete" CausesValidation="false" />
     </prop:List.ItemTemplate>

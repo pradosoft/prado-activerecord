@@ -249,7 +249,7 @@ $record = new PageViewRecord(['page' => '/home', 'views' => 1], $otherConnection
 $record->save();
 ```
 
-Records that a finder loads are created without a connection, so a connection set on the finder instance does not carry over to them. They use the override or the manager default.
+Records that a finder loads use the connection of the finder, so they save to the database they were read from.
 
 ### Serialization
 
