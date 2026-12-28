@@ -222,6 +222,45 @@ abstract class TActiveRecordRelation
 	}
 
 	/**
+	 * Builds the JOIN clause that joins the related table to the table of the source record.
+	 * {@see TActiveRecordQuery::join()} uses it.
+	 * @param string $type the join type, `INNER` or `LEFT`.
+	 * @throws TActiveRecordException when the relation refers to the table of the source record (`ar_query_join_self`).
+	 * @return array{0: string, 1: ?string, 2: array} the clause, which ends with its ON
+	 *   condition, then the condition the relation declares and its parameters.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function createJoin(string $type): array
+	{
+		$source = $this->getSourceRecord()->getRecordTableInfo();
+		$foreign = $this->getContext()->getForeignRecordFinder()->getRecordTableInfo();
+		$sourceTable = $source->getTableFullName();
+		$foreignTable = $foreign->getTableFullName();
+		if ($sourceTable === $foreignTable) {
+			throw new TActiveRecordException('ar_query_join_self', $this->getContext()->getProperty(), $this->getSourceRecord()::class);
+		}
+		$on = [];
+		foreach ($this->getQueryKeys() as $field => $sourceColumn) {
+			$on[] = $foreignTable . '.' . $foreign->getColumn($field)->getColumnName()
+				. ' = ' . $sourceTable . '.' . $source->getColumn($sourceColumn)->getColumnName();
+		}
+		return [$type . ' JOIN ' . $foreignTable . ' ON ' . implode(' AND ', $on), ...$this->getJoinCondition()];
+	}
+
+	/**
+	 * @return array{0: ?string, 1: array} the condition of the relation's criteria and its parameters.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getJoinCondition(): array
+	{
+		$criteria = $this->getCriteria();
+		if ($criteria instanceof TSqlCriteria) {
+			return [$criteria->getCondition(), $criteria->getParameters()->toArray()];
+		}
+		return [null, []];
+	}
+
+	/**
 	 * @return array<string, string> column of the related table => column of the source
 	 *   record that holds its value.
 	 * @since 2.0.0 of prado-activerecord

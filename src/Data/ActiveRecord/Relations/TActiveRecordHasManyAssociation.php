@@ -666,6 +666,45 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	}
 
 	/**
+	 * Builds the JOIN clauses that join the association table to the table of the
+	 * source record, and the related table to the association table.
+	 * @param string $type the join type, `INNER` or `LEFT`.
+	 * @throws TActiveRecordException when the relation refers to the table of the source
+	 *   record (`ar_query_join_self`) or its association table is schemaless (`ar_query_relation_schemaless`).
+	 * @return array{0: string, 1: ?string, 2: array} the clauses, then the condition the relation declares and its parameters.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function createJoin(string $type): array
+	{
+		$refInfo = $this->getAssociationTable();
+		if ($this->getIsSchemalessAssociation()) {
+			throw new TActiveRecordException('ar_query_relation_schemaless', $this->getContext()->getProperty(), $this->getSourceRecord()::class);
+		}
+		$source = $this->getSourceTable();
+		$foreign = $this->getForeignTable();
+		$sourceTable = $source->getTableFullName();
+		$foreignTable = $foreign->getTableFullName();
+		$refTable = $refInfo->getTableFullName();
+		if ($sourceTable === $foreignTable) {
+			throw new TActiveRecordException('ar_query_join_self', $this->getContext()->getProperty(), $this->getSourceRecord()::class);
+		}
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$sourceOn = [];
+		foreach ($sourceKeys as $ref => $sourceColumn) {
+			$sourceOn[] = $refTable . '.' . $refInfo->getColumn($ref)->getColumnName()
+				. ' = ' . $sourceTable . '.' . $source->getColumn($sourceColumn)->getColumnName();
+		}
+		$foreignOn = [];
+		foreach ($foreignKeys as $ref => $foreignColumn) {
+			$foreignOn[] = $foreignTable . '.' . $foreign->getColumn($foreignColumn)->getColumnName()
+				. ' = ' . $refTable . '.' . $refInfo->getColumn($ref)->getColumnName();
+		}
+		$sql = $type . ' JOIN ' . $refTable . ' ON ' . implode(' AND ', $sourceOn)
+			. ' ' . $type . ' JOIN ' . $foreignTable . ' ON ' . implode(' AND ', $foreignOn);
+		return [$sql, ...$this->getJoinCondition()];
+	}
+
+	/**
 	 * Adds the condition that selects the related rows of the source record through
 	 * the association table.
 	 *

@@ -15,6 +15,8 @@ use Closure;
 use DateTimeInterface;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
+use Prado\Data\Common\Firebird\TFirebirdCommandBuilder;
+use Prado\Data\Common\Oracle\TOracleCommandBuilder;
 use Prado\Data\DataGateway\TSqlCriteria;
 
 /**
@@ -55,6 +57,12 @@ use Prado\Data\DataGateway\TSqlCriteria;
  * Each method has an `or` form. A condition joins the conditions before it as one
  * group: `where(a)->where(b)->orWhere(c)` is `(a AND b) OR c`.
  *
+ * {@see join()} and {@see leftJoin()} join the table of a relation, whose columns
+ * are named `relation.column`. {@see rows()} returns arrays, with {@see select()},
+ * {@see selectAggregate()}, and {@see groupBy()} for grouped results. A query with a
+ * join, a group, a select list, or {@see distinct()} builds its own SQL statement; any
+ * other runs through the finder.
+ *
  * {@see toCriteria()} returns the query as a {@see TActiveRecordCriteria}, which every
  * finder method accepts. The query builds SQL, so it applies to the SQL drivers.
  *
@@ -74,6 +82,18 @@ class TActiveRecordQuery
 	 */
 	public const OPERATORS = ['=', '<>', '!=', '<', '<=', '>', '>=', 'LIKE', 'NOT LIKE'];
 
+	/**
+	 * The aggregate functions {@see selectAggregate()} and {@see havingAggregate()} accept.
+	 */
+	public const AGGREGATES = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX'];
+
+	/**
+	 * Stands for the table name of the finder in the SQL the query keeps. A query
+	 * that the finder runs writes its columns without the table name; a query with a
+	 * join, a group, or a select list writes them with it.
+	 */
+	private const MAIN = "\x01";
+
 	/** @var T the finder the query runs on. */
 	private TActiveRecord $_finder;
 	/** @var array<int, array{0: string, 1: string}> the conditions, each `AND` or `OR` with its SQL. */
@@ -87,8 +107,19 @@ class TActiveRecordQuery
 	/** @var array<string, ?Closure> relation path => the function that refines its query. */
 	private array $_with = [];
 	private int $_parameterIndex = 0;
-	/** @var ?array<string, string> lower case column name => column name of the table. */
-	private ?array $_columnNames = null;
+	/** @var array<string, array<string, string>> per record class, lower case column name => column name of its table. */
+	private array $_columnNames = [];
+	/** @var array<string, string> order key => the SQL of the ordered column. */
+	private array $_orderSql = [];
+	/** @var array<string, array{sql: string, finder: TActiveRecord}> lower case relation name => its JOIN clause and the finder of the related class. */
+	private array $_joins = [];
+	private bool $_distinct = false;
+	/** @var string[] the SQL of the GROUP BY columns. */
+	private array $_groups = [];
+	/** @var string[] the SQL of the HAVING conditions. */
+	private array $_having = [];
+	/** @var array<int, array{0: string, 1: string}> the select list of {@see rows()}: result key and SQL. */
+	private array $_selects = [];
 
 	/**
 	 * The constructor is final: a subclass is created with this signature for a
@@ -286,9 +317,11 @@ class TActiveRecordQuery
 	public function orderBy(array|string $column, string $direction = 'asc'): static
 	{
 		foreach (is_array($column) ? $column : [$column => $direction] as $name => $dir) {
-			$name = $this->getColumnName($name);
-			unset($this->_ordersBy[$name]);
+			$sql = $this->getColumnSql((string) $name);
+			$name = $this->getOrderKey((string) $name);
+			unset($this->_ordersBy[$name], $this->_orderSql[$name]);
 			$this->_ordersBy[$name] = strtolower((string) $dir) === 'desc' ? 'desc' : 'asc';
+			$this->_orderSql[$name] = $sql;
 		}
 		return $this;
 	}
@@ -314,6 +347,190 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Joins the table of a relation with an INNER JOIN on the keys of the relation and
+	 * the condition it declares. The conditions and the ordering that follow name a
+	 * column of the joined table as `relation.column`.
+	 * ```php
+	 * PlayerRecord::query()->join('team')->where('team.name', 'Reds')->orderBy('team.name')->all();
+	 * TeamRecord::query()->join('players')->where('players.score', '>', 20)->distinct()->all();
+	 * ```
+	 * {@see all()} and {@see one()} return records of the query's class from the
+	 * columns of its own table. A join to a relation of several records repeats a
+	 * record once per match; {@see distinct()} returns it once. A `MANY_TO_MANY`
+	 * relation joins its association table and the related table.
+	 * @param string $relation the relation name.
+	 * @throws TActiveRecordException when the class declares no such relation, or the
+	 *   relation refers to the table of the query's class (`ar_query_join_self`).
+	 * @return $this
+	 */
+	public function join(string $relation): static
+	{
+		return $this->addJoin($relation, 'INNER');
+	}
+
+	/**
+	 * Joins the table of a relation with a LEFT JOIN, which keeps the records without a
+	 * related row. See {@see join()}.
+	 * @param string $relation the relation name.
+	 * @return $this
+	 */
+	public function leftJoin(string $relation): static
+	{
+		return $this->addJoin($relation, 'LEFT');
+	}
+
+	/**
+	 * @param bool $distinct true to return each distinct row once.
+	 * @return $this
+	 */
+	public function distinct(bool $distinct = true): static
+	{
+		$this->_distinct = $distinct;
+		return $this;
+	}
+
+	/**
+	 * Groups the rows by columns. A grouped query returns its result through
+	 * {@see rows()}, {@see count()}, which counts the groups, and {@see exists()}.
+	 * ```php
+	 * $totals = PlayerRecord::query()
+	 *     ->select('team_id')
+	 *     ->selectAggregate('SUM', 'score', 'total')
+	 *     ->groupBy('team_id')
+	 *     ->havingAggregate('SUM', 'score', '>', 10)
+	 *     ->rows();   // [['team_id' => 1, 'total' => 30], ...]
+	 * ```
+	 * @param string ...$columns the columns.
+	 * @return $this
+	 */
+	public function groupBy(string ...$columns): static
+	{
+		foreach ($columns as $column) {
+			$this->_groups[] = $this->getColumnSql($column);
+		}
+		return $this;
+	}
+
+	/**
+	 * Adds columns to the select list of {@see rows()}. A row holds each value under the name passed here.
+	 * @param string ...$columns the columns.
+	 * @return $this
+	 */
+	public function select(string ...$columns): static
+	{
+		foreach ($columns as $column) {
+			$this->_selects[] = [$column, $this->getColumnSql($column)];
+		}
+		return $this;
+	}
+
+	/**
+	 * Adds an aggregate to the select list of {@see rows()}.
+	 * @param string $function one of {@see AGGREGATES}, without regard to case.
+	 * @param string $column the column; `*` with `COUNT` counts the rows.
+	 * @param string $alias the key of the value in a row: letters, digits, and underscores.
+	 * @throws TActiveRecordException for an unknown function, column, or an invalid alias.
+	 * @return $this
+	 */
+	public function selectAggregate(string $function, string $column, string $alias): static
+	{
+		$this->_selects[] = [$this->getAlias($alias), $this->createAggregateSql($function, $column)];
+		return $this;
+	}
+
+	/**
+	 * Adds SQL text to the select list of {@see rows()}. The text is not checked or quoted.
+	 * @param string $sql the expression.
+	 * @param string $alias the key of the value in a row: letters, digits, and underscores.
+	 * @return $this
+	 */
+	public function selectRaw(string $sql, string $alias): static
+	{
+		$this->_selects[] = [$this->getAlias($alias), '(' . $sql . ')'];
+		return $this;
+	}
+
+	/**
+	 * Adds a HAVING condition that compares an aggregate with a bound value. Several conditions join with AND.
+	 * @param string $function one of {@see AGGREGATES}, without regard to case.
+	 * @param string $column the column; `*` with `COUNT` counts the rows.
+	 * @param string $operator one of `=`, `<>`, `!=`, `<`, `<=`, `>`, `>=`.
+	 * @param mixed $value the value.
+	 * @throws TActiveRecordException for an unknown function, column, or operator.
+	 * @return $this
+	 */
+	public function havingAggregate(string $function, string $column, string $operator, mixed $value): static
+	{
+		$operator = trim($operator);
+		if (!in_array($operator, ['=', '<>', '!=', '<', '<=', '>', '>='], true)) {
+			throw new TActiveRecordException('ar_query_invalid_operator', $operator, '= <> != < <= > >=');
+		}
+		$this->_having[] = $this->createAggregateSql($function, $column) . ' ' . ($operator === '!=' ? '<>' : $operator) . ' ' . $this->addParameter($value);
+		return $this;
+	}
+
+	/**
+	 * Adds SQL text as a HAVING condition, in parentheses. See {@see whereRaw()} for the parameters.
+	 * @param string $sql the condition.
+	 * @param array<int|string, mixed> $parameters the values of its placeholders.
+	 * @return $this
+	 */
+	public function havingRaw(string $sql, array $parameters = []): static
+	{
+		if (($condition = $this->createRawCondition($sql, $parameters)) !== '') {
+			$this->_having[] = $condition;
+		}
+		return $this;
+	}
+
+	/**
+	 * @param string $relation the relation name.
+	 * @param string $type `INNER` or `LEFT`.
+	 * @return $this
+	 */
+	private function addJoin(string $relation, string $type): static
+	{
+		$finder = $this->getRecordFinder();
+		$definition = $finder->getRecordRelation($relation);
+		$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $relation, $definition[1] ?? null);
+		$handler = $context->getRelationHandler();
+		$key = strtolower((string) $context->getProperty());
+		if (!isset($this->_joins[$key])) {
+			[$sql, $condition, $parameters] = $handler->createJoin($type);
+			$on = $this->createRawCondition((string) $condition, $parameters);
+			$this->_joins[$key] = ['sql' => $sql . ($on === '' ? '' : ' AND ' . $on), 'finder' => $context->getForeignRecordFinder()];
+		}
+		return $this;
+	}
+
+	/**
+	 * @param string $function an aggregate function name.
+	 * @param string $column the column, or `*` with `COUNT`.
+	 * @return string the SQL of the aggregate.
+	 */
+	private function createAggregateSql(string $function, string $column): string
+	{
+		$function = strtoupper(trim($function));
+		if (!in_array($function, self::AGGREGATES, true)) {
+			throw new TActiveRecordException('ar_query_invalid_aggregate', $function, implode(' ', self::AGGREGATES));
+		}
+		return $function . '(' . ($function === 'COUNT' && $column === '*' ? '*' : $this->getColumnSql($column)) . ')';
+	}
+
+	/**
+	 * @param string $alias the alias of a select expression.
+	 * @throws TActiveRecordException when it holds a character other than a letter, a digit, or an underscore.
+	 * @return string the alias.
+	 */
+	private function getAlias(string $alias): string
+	{
+		if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias) !== 1) {
+			throw new TActiveRecordException('ar_query_invalid_alias', $alias);
+		}
+		return $alias;
+	}
+
+	/**
 	 * @return ?int the maximum number of rows; null for no limit.
 	 */
 	public function getLimit(): ?int
@@ -330,7 +547,8 @@ class TActiveRecordQuery
 	}
 
 	/**
-	 * @return array<string, string> column name => `asc` or `desc`, in order.
+	 * @return array<string, string> column name => `asc` or `desc`, in order. A column of
+	 *   a joined relation is named `relation.column`.
 	 */
 	public function getOrdersBy(): array
 	{
@@ -381,9 +599,43 @@ class TActiveRecordQuery
 	 */
 	public function all(): array
 	{
-		$records = $this->getRecordFinder()->findAll($this->toCriteria());
+		if (count($this->_groups) > 0 || count($this->_selects) > 0) {
+			throw new TActiveRecordException('ar_query_rows_only', $this->getRecordFinder()::class);
+		}
+		$finder = $this->getRecordFinder();
+		if ($this->getIsCompound()) {
+			$records = $finder->populateRecords($this->runSql($this->createSelectSql($this->getRecordSelect(), $this->_distinct, true, true)));
+		} else {
+			$records = $finder->findAll($this->toCriteria());
+		}
 		$this->loadRelations($records);
 		return $records;
+	}
+
+	/**
+	 * Runs the query and returns its rows as arrays, without building records.
+	 *
+	 * | Select list | Keys of a row |
+	 * |---|---|
+	 * | none | the property names of the columns the record class declares |
+	 * | {@see select()} | the names as they were passed |
+	 * | {@see selectAggregate()}, {@see selectRaw()} | the alias |
+	 *
+	 * A value is in its database form, as the driver returns it. No cast applies.
+	 * @return array<int, array<string, mixed>> the rows.
+	 */
+	public function rows(): array
+	{
+		[$select, $keys] = $this->getRowSelect();
+		$rows = [];
+		foreach ($this->runSql($this->createSelectSql($select, $this->_distinct, true, true)) as $row) {
+			$values = [];
+			foreach ($row as $name => $value) {
+				$values[$keys[strtolower((string) $name)] ?? $name] = $value;
+			}
+			$rows[] = $values;
+		}
+		return $rows;
 	}
 
 	/**
@@ -392,6 +644,10 @@ class TActiveRecordQuery
 	 */
 	public function one(): ?TActiveRecord
 	{
+		if ($this->getIsCompound()) {
+			$query = clone $this;
+			return $query->limit(1)->all()[0] ?? null;
+		}
 		$record = $this->getRecordFinder()->find($this->toCriteria());
 		if ($record !== null) {
 			$this->loadRelations([$record]);
@@ -405,6 +661,13 @@ class TActiveRecordQuery
 	 */
 	public function count(): int
 	{
+		if ($this->getIsCompound()) {
+			$grouped = count($this->_groups) > 0;
+			$distinct = $this->_distinct && !$grouped;
+			$inner = $this->createSelectSql($distinct ? $this->getRowSelect()[0] : '1 AS arc1', $distinct, false, false);
+			$rows = $this->runSql('SELECT COUNT(*) AS arc1 FROM (' . $inner . ') arq');
+			return (int) reset($rows[0]);
+		}
 		return (int) $this->getRecordFinder()->count($this->createConditionCriteria());
 	}
 
@@ -413,6 +676,11 @@ class TActiveRecordQuery
 	 */
 	public function exists(): bool
 	{
+		if ($this->getIsCompound()) {
+			$query = clone $this;
+			$query->limit(1)->offset(null);
+			return count($query->runSql($query->createSelectSql('1 AS arc1', false, false, true))) > 0;
+		}
 		$criteria = $this->createConditionCriteria();
 		$criteria->setLimit(1);
 		$finder = $this->getRecordFinder();
@@ -459,11 +727,15 @@ class TActiveRecordQuery
 	/**
 	 * Deletes the matching rows with one statement. No OnDelete event is raised and
 	 * no version column is checked. The ordering does not apply.
-	 * @throws TActiveRecordException when the query has no condition, or has a limit or an offset.
+	 * @throws TActiveRecordException when the query has no condition, has a limit or an
+	 *   offset, or has a join, a group, a select list, or `distinct()`.
 	 * @return int the number of rows deleted.
 	 */
 	public function delete(): int
 	{
+		if ($this->getIsCompound()) {
+			throw new TActiveRecordException('ar_query_compound', 'delete()', $this->getRecordFinder()::class);
+		}
 		if ($this->getLimit() !== null || $this->getOffset() !== null) {
 			throw new TActiveRecordException('ar_query_delete_limit', $this->getRecordFinder()::class);
 		}
@@ -471,10 +743,15 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * @throws TActiveRecordException when the query has a join, a group, a select list, or
+	 *   `distinct()`, which a criteria does not hold.
 	 * @return TActiveRecordCriteria the condition, parameters, ordering, limit, and offset of the query.
 	 */
 	public function toCriteria(): TActiveRecordCriteria
 	{
+		if ($this->getIsCompound()) {
+			throw new TActiveRecordException('ar_query_compound', 'toCriteria()', $this->getRecordFinder()::class);
+		}
 		$criteria = $this->createConditionCriteria();
 		foreach ($this->getOrdersBy() as $column => $direction) {
 			$criteria->getOrdersBy()->add($column, $direction);
@@ -492,6 +769,14 @@ class TActiveRecordQuery
 	 * @return string the SQL condition of the query; empty when it has none.
 	 */
 	public function getCondition(): string
+	{
+		return $this->compile($this->getConditionSql(), $this->getIsCompound());
+	}
+
+	/**
+	 * @return string the condition as the query keeps it, with {@see MAIN} before each column of the finder's table.
+	 */
+	private function getConditionSql(): string
 	{
 		$sql = '';
 		$lastOperator = null;
@@ -538,8 +823,16 @@ class TActiveRecordQuery
 	 */
 	protected function aggregate(string $function, string $column): mixed
 	{
+		if ($this->getIsCompound()) {
+			if (count($this->_groups) > 0 || count($this->_selects) > 0) {
+				throw new TActiveRecordException('ar_query_rows_only', $this->getRecordFinder()::class);
+			}
+			$select = $function . '(' . $this->getColumnSql($column) . ') AS arc1';
+			$rows = $this->runSql($this->createSelectSql($select, false, false, false));
+			return isset($rows[0]) ? reset($rows[0]) : null;
+		}
 		$criteria = $this->createConditionCriteria();
-		$criteria->setSelect([$function . '(' . $this->getColumnSql($column) . ')' => null]);
+		$criteria->setSelect([$function . '(' . $this->compile($this->getColumnSql($column), false) . ')' => null]);
 		$finder = $this->getRecordFinder();
 		$row = $finder->getRecordGateway()->findRecordsByCriteria($finder, $criteria);
 		return is_array($row) && count($row) > 0 ? reset($row) : null;
@@ -660,10 +953,11 @@ class TActiveRecordQuery
 		$query = new static($this->getRecordFinder());
 		$query->_parameterIndex = $this->_parameterIndex;
 		$query->_columnNames = $this->_columnNames;
+		$query->_joins = $this->_joins;
 		$group($query);
 		$this->_parameterIndex = $query->_parameterIndex;
 		$this->_parameters = array_merge($this->_parameters, $query->_parameters);
-		$condition = $query->getCondition();
+		$condition = $query->getConditionSql();
 		return $condition === '' ? '' : '(' . $condition . ')';
 	}
 
@@ -751,9 +1045,9 @@ class TActiveRecordQuery
 		if ($value === null) {
 			return null;
 		}
-		$finder = $this->getRecordFinder();
+		[$finder, $columnName] = $this->resolveColumn($column);
 		$definition = $finder::getRecordDefinition();
-		$property = $definition->getColumnMapping()[strtolower($this->getColumnName($column))] ?? $column;
+		$property = $definition->getColumnMapping()[strtolower($columnName)] ?? $column;
 		$cast = $definition->getCasts()[$property] ?? null;
 		if ($cast !== null) {
 			$value = $cast->toDatabase($value);
@@ -768,42 +1062,222 @@ class TActiveRecordQuery
 	}
 
 	/**
-	 * @param string $name a property name or a column name.
-	 * @return string the quoted column name. It carries no table name, because the
-	 *   Oracle command builder gives the table an alias in a query with a limit.
+	 * @param string $name a property name or a column name; `relation.name` for a column of a joined relation.
+	 * @return string the quoted column name: after {@see MAIN} for a column of the
+	 *   finder's table, and after the table name for a column of a joined table.
 	 */
 	protected function getColumnSql(string $name): string
 	{
-		return $this->getTableInfo()->getColumn($this->getColumnName($name))->getColumnName();
+		[$finder, $columnName] = $this->resolveColumn($name);
+		$tableInfo = $finder->getRecordTableInfo();
+		$sql = $tableInfo->getColumn($columnName)->getColumnName();
+		return $finder === $this->getRecordFinder() ? self::MAIN . $sql : $tableInfo->getTableFullName() . '.' . $sql;
 	}
 
 	/**
 	 * Resolves a name to a column of the table. A property name resolves to the column
 	 * that maps to it. Any other name resolves to the column of that name. Names match
 	 * without regard to case.
-	 * @param string $name a property name or a column name.
-	 * @throws TActiveRecordException when the table has no such column.
+	 * @param string $name a property name or a column name; `relation.name` for a column of a joined relation.
+	 * @throws TActiveRecordException when the table has no such column, or the relation is not joined.
 	 * @return string the column name as the table metadata holds it.
 	 */
 	protected function getColumnName(string $name): string
 	{
-		if ($this->_columnNames === null) {
-			$this->_columnNames = [];
-			foreach ($this->getTableInfo()->getColumns() as $columnName => $column) {
-				$this->_columnNames[strtolower((string) $columnName)] = (string) $columnName;
-			}
-		}
-		$lower = strtolower($name);
+		return $this->resolveColumn($name)[1];
+	}
+
+	/**
+	 * @param string $name a column argument.
+	 * @return string the key of the column in {@see getOrdersBy()}: the column name,
+	 *   after the lower case relation name and a dot for a joined relation.
+	 */
+	private function getOrderKey(string $name): string
+	{
+		$columnName = $this->getColumnName($name);
+		$dot = strrpos($name, '.');
+		return $dot === false ? $columnName : strtolower(substr($name, 0, $dot)) . '.' . $columnName;
+	}
+
+	/**
+	 * @param string $name a property name or a column name; `relation.name` for a column of a joined relation.
+	 * @throws TActiveRecordException when the table has no such column, or the relation is not joined.
+	 * @return array{0: TActiveRecord, 1: string} the finder of the column's record class and
+	 *   the column name as its table metadata holds it.
+	 */
+	protected function resolveColumn(string $name): array
+	{
 		$finder = $this->getRecordFinder();
-		foreach ($finder::getRecordDefinition()->getColumnMapping() as $columnName => $property) {
-			if (strtolower($property) === $lower && isset($this->_columnNames[$columnName])) {
-				return $this->_columnNames[$columnName];
+		$column = $name;
+		if (($dot = strrpos($name, '.')) !== false) {
+			$relation = strtolower(substr($name, 0, $dot));
+			if (!isset($this->_joins[$relation])) {
+				throw new TActiveRecordException('ar_query_unknown_join', $name, substr($name, 0, $dot), $finder::class);
+			}
+			$finder = $this->_joins[$relation]['finder'];
+			$column = substr($name, $dot + 1);
+		}
+		$class = $finder::class;
+		if (!isset($this->_columnNames[$class])) {
+			$this->_columnNames[$class] = [];
+			foreach ($finder->getRecordTableInfo()->getColumns() as $columnName => $info) {
+				$this->_columnNames[$class][strtolower((string) $columnName)] = (string) $columnName;
 			}
 		}
-		if (isset($this->_columnNames[$lower])) {
-			return $this->_columnNames[$lower];
+		$names = $this->_columnNames[$class];
+		$lower = strtolower($column);
+		foreach ($finder::getRecordDefinition()->getColumnMapping() as $columnName => $property) {
+			if (strtolower($property) === $lower && isset($names[$columnName])) {
+				return [$finder, $names[$columnName]];
+			}
 		}
-		throw new TActiveRecordException('ar_query_unknown_column', $name, $finder::class, $this->getTableInfo()->getTableFullName());
+		if (isset($names[$lower])) {
+			return [$finder, $names[$lower]];
+		}
+		throw new TActiveRecordException('ar_query_unknown_column', $name, $finder::class, $finder->getRecordTableInfo()->getTableFullName());
+	}
+
+	/**
+	 * @return bool true when the query has a join, a group, a having condition, a select
+	 *   list, or `distinct()`. Such a query builds its own SQL; any other runs through the finder.
+	 */
+	protected function getIsCompound(): bool
+	{
+		return $this->_distinct
+			|| count($this->_joins) > 0
+			|| count($this->_groups) > 0
+			|| count($this->_having) > 0
+			|| count($this->_selects) > 0;
+	}
+
+	/**
+	 * @param string $sql SQL the query keeps.
+	 * @param bool $qualified true to write the table name before each column of the finder's table.
+	 * @return string the SQL to run.
+	 */
+	private function compile(string $sql, bool $qualified): string
+	{
+		return str_replace(self::MAIN, $qualified ? $this->getTableInfo()->getTableFullName() . '.' : '', $sql);
+	}
+
+	/**
+	 * @return array<string, string> property name => column SQL of the table columns the record class declares, in table order.
+	 */
+	private function getDeclaredColumns(): array
+	{
+		$finder = $this->getRecordFinder();
+		$mapping = $finder::getRecordDefinition()->getColumnMapping();
+		$columns = [];
+		foreach ($this->getTableInfo()->getColumns() as $name => $column) {
+			if ($finder->hasRecordColumn((string) $name)) {
+				$columns[$mapping[strtolower((string) $name)] ?? (string) $name] = self::MAIN . $column->getColumnName();
+			}
+		}
+		return $columns;
+	}
+
+	/**
+	 * @return array{0: string, 1: array<string, string>} the select list of {@see rows()},
+	 *   each item under an alias, and alias => key of the value in a row.
+	 */
+	private function getRowSelect(): array
+	{
+		$selects = $this->_selects;
+		if (count($selects) === 0) {
+			foreach ($this->getDeclaredColumns() as $property => $sql) {
+				$selects[] = [$property, $sql];
+			}
+		}
+		$items = [];
+		$keys = [];
+		foreach ($selects as $i => [$key, $sql]) {
+			$alias = 'arc' . ($i + 1);
+			$items[] = $sql . ' AS ' . $alias;
+			$keys[$alias] = $key;
+		}
+		return [implode(', ', $items), $keys];
+	}
+
+	/**
+	 * @return string the select list that builds records: the declared columns of the
+	 *   finder's table, or every column of it when the class declares none.
+	 */
+	private function getRecordSelect(): string
+	{
+		$columns = $this->getDeclaredColumns();
+		return count($columns) > 0 ? implode(', ', $columns) : self::MAIN . '*';
+	}
+
+	/**
+	 * Builds the SELECT statement of a query with a join, a group, or a select list.
+	 * @param string $select the select list.
+	 * @param bool $distinct true for SELECT DISTINCT.
+	 * @param bool $ordered true to apply the ordering.
+	 * @param bool $limited true to apply the limit and the offset.
+	 * @return string the SQL.
+	 */
+	private function createSelectSql(string $select, bool $distinct, bool $ordered, bool $limited): string
+	{
+		$sql = ' FROM ' . $this->getTableInfo()->getTableFullName();
+		foreach ($this->_joins as $join) {
+			$sql .= ' ' . $join['sql'];
+		}
+		if (($condition = $this->getConditionSql()) !== '') {
+			$sql .= ' WHERE ' . $condition;
+		}
+		if (count($this->_groups) > 0) {
+			$sql .= ' GROUP BY ' . implode(', ', $this->_groups);
+		}
+		if (count($this->_having) > 0) {
+			$sql .= ' HAVING ' . implode(' AND ', $this->_having);
+		}
+		if ($ordered && count($this->_orderSql) > 0) {
+			$orders = [];
+			foreach ($this->_orderSql as $key => $column) {
+				$orders[] = $column . ' ' . strtoupper($this->_ordersBy[$key]);
+			}
+			$sql .= ' ORDER BY ' . implode(', ', $orders);
+		}
+		$sql = $this->compile($select . $sql, true);
+		$head = $distinct ? 'SELECT DISTINCT ' : 'SELECT ';
+		$limit = $limited ? $this->getLimit() : null;
+		$offset = $limited ? $this->getOffset() : null;
+		if ($limit === null && $offset === null) {
+			return $head . $sql;
+		}
+		$builder = $this->getRecordFinder()->getRecordGateway()->getCommand($this->getRecordFinder())->getBuilder();
+		if ($builder instanceof TFirebirdCommandBuilder) {
+			// FIRST and SKIP stand before DISTINCT.
+			$window = ($limit !== null ? 'FIRST ' . $limit . ' ' : '') . ($offset !== null ? 'SKIP ' . $offset . ' ' : '');
+			return 'SELECT ' . $window . ($distinct ? 'DISTINCT ' : '') . $sql;
+		}
+		if ($builder instanceof TOracleCommandBuilder) {
+			// The Oracle builder rewrites the statement over the table alone, without its joins.
+			return $head . $sql . ($offset !== null ? ' OFFSET ' . $offset . ' ROWS' : '')
+				. ($limit !== null ? ' FETCH NEXT ' . $limit . ' ROWS ONLY' : '');
+		}
+		return $builder->applyLimitOffset($head . $sql, $limit ?? -1, $offset ?? -1);
+	}
+
+	/**
+	 * Runs SQL with the parameters of the query on the finder's connection. The
+	 * gateway raises OnCreateCommand and OnExecuteCommand for it.
+	 * @param string $sql the statement.
+	 * @return array<int, array<string, mixed>> the rows.
+	 */
+	private function runSql(string $sql): array
+	{
+		$finder = $this->getRecordFinder();
+		$gatewayCommand = $finder->getRecordGateway()->getCommand($finder);
+		$builder = $gatewayCommand->getBuilder();
+		$command = $builder->createCommand($sql);
+		$builder->bindArrayValues($command, $this->getParameters());
+		$gatewayCommand->onCreateCommand($command, new TActiveRecordCriteria());
+		$rows = [];
+		foreach ($gatewayCommand->onExecuteCommand($command, $command->query()) as $row) {
+			$rows[] = $row;
+		}
+		return $rows;
 	}
 
 	/**

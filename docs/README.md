@@ -13,7 +13,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Quick Start](quickstart.md) | Minimal working example: install, module, table, record class, find, save, delete |
 | [Record Classes](records.md) | `TABLE` and `table()`, columns, insert or ignore and upsert, `finder()`, primary keys, record state, `copyFrom()`, `toArray()`, serialization, `InvalidFinderResult`, read-only records |
 | [Finders](finders.md) | `find`, `findAll`, `findByPk`, `findAllByPks`, `findBySql`, `count`, `deleteAll`, dynamic finders, parameter binding, `TActiveRecordCriteria` |
-| [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `with()` and nested eager loading, relations as queries |
+| [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `join()`, `groupBy()` and `rows()`, `with()` and nested eager loading, relations as queries |
 | [Relations](relations.md) | `$RELATIONS`, the four relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records |
 | [Events](events.md) | `OnInsert`, `OnUpdate`, `OnDelete`, `OnCreateCommand`, `OnExecuteCommand`, and their order during `save()` and `delete()` |
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |

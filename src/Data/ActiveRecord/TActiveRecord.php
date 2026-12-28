@@ -1243,6 +1243,19 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Populates records of this class from result rows, as the finders do: undeclared
+	 * columns are left out, each record takes the finder's connection, and two or more
+	 * records share a {@see TActiveRecordResultSet}.
+	 * @param iterable<array<string, mixed>> $rows the rows, column name => value.
+	 * @return static[] the records.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function populateRecords(iterable $rows): array
+	{
+		return $this->populateObjects($rows);
+	}
+
+	/**
 	 * Create an AR instance specified by the AR class name and initial data.
 	 * If the initial data is empty, the AR object will not be created and null will be returned.
 	 * (You should use the "new" operator to create the AR instance in that case.)

@@ -181,4 +181,61 @@ abstract class QueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame([941, 943, 944], $this->ids($this->query()));
 		$this->assertSame(0, $this->query()->where('name', 'none')->delete());
 	}
+
+	public function test_rows_return_the_columns_by_property_name()
+	{
+		$rows = $this->query()->where('id', '<', 943)->orderBy('id')->rows();
+
+		$this->assertCount(2, $rows);
+		$this->assertSame(['id', 'name', 'status', 'priority', 'created', 'settings', 'note'], array_keys($rows[0]));
+		$this->assertEquals(941, $rows[0]['id']);
+		$this->assertSame('alpha', $rows[0]['name']);
+		$this->assertSame('banned', $rows[1]['status'], 'A row holds the database value.');
+
+		$rows = $this->query()->select('name', 'id')->orderBy('id', 'desc')->limit(2)->rows();
+		$this->assertEquals([['name' => "o'neil?", 'id' => 945], ['name' => 'delta', 'id' => 944]], $rows);
+		$rows = $this->query()->select('name')->orderBy('id')->limit(2)->offset(1)->rows();
+		$this->assertSame([['name' => 'beta'], ['name' => 'gamma']], $rows);
+	}
+
+	public function test_group_by_with_aggregates_and_having()
+	{
+		$query = $this->query()
+			->select('status')
+			->selectAggregate('COUNT', '*', 'items')
+			->selectAggregate('MAX', 'id', 'last_id')
+			->groupBy('status')
+			->orderBy('status');
+
+		$this->assertEquals(
+			[['status' => 'active', 'items' => 3, 'last_id' => 944], ['status' => 'banned', 'items' => 2, 'last_id' => 945]],
+			$query->rows()
+		);
+		$this->assertSame(2, $query->count());
+		$this->assertTrue($query->exists());
+
+		$large = (clone $query)->havingAggregate('COUNT', '*', '>', 2);
+		$this->assertEquals([['status' => 'active', 'items' => 3, 'last_id' => 944]], $large->rows());
+		$this->assertSame(1, $large->count());
+		$this->assertFalse((clone $query)->havingAggregate('COUNT', '*', '>', 9)->exists());
+		$this->assertEquals([['status' => 'banned', 'items' => 2, 'last_id' => 945]], (clone $query)->limit(1)->offset(1)->rows());
+		$this->assertEquals([['status' => 'active', 'items' => 3, 'last_id' => 944]], (clone $query)->limit(1)->rows());
+	}
+
+	public function test_distinct_rows_and_records()
+	{
+		$this->assertEquals(
+			[['status' => 'active'], ['status' => 'banned']],
+			$this->query()->select('status')->distinct()->orderBy('status')->rows()
+		);
+		$this->assertEquals([['status' => 'banned']], $this->query()->select('status')->distinct()->orderBy('status')->limit(1)->offset(1)->rows());
+		$this->assertEquals([['status' => 'active']], $this->query()->select('status')->distinct()->orderBy('status')->limit(1)->rows());
+		$this->assertSame(2, $this->query()->select('status')->distinct()->count());
+
+		$items = $this->query()->distinct()->where('status', CastItemStatus::Banned)->orderBy('id')->all();
+		$this->assertSame([942, 945], array_map(fn ($item) => $item->id, $items));
+		$this->assertSame(CastItemStatus::Banned, $items[0]->status);
+		$this->assertSame(942, $this->query()->distinct()->where('status', CastItemStatus::Banned)->orderBy('id')->one()->id);
+		$this->assertSame(2, $this->query()->distinct()->where('status', CastItemStatus::Banned)->count());
+	}
 }

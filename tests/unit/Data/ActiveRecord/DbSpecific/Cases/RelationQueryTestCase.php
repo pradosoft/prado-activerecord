@@ -385,4 +385,63 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertEquals(10, $fay->team_id);
 		$this->assertSame('pinks', RelPlayerRecord::finder()->findByPk(10)->team()->one()->team_name);
 	}
+
+	public function test_join_filters_and_orders_by_a_related_column()
+	{
+		$players = RelPlayerRecord::query()->join('team')->where('team.team_name', 'reds')->orderBy('player_name', 'desc')->all();
+		$this->assertSame(['ben', 'ann'], array_map(fn ($p) => $p->player_name, $players));
+		$this->assertContainsOnlyInstancesOf(RelPlayerRecord::class, $players);
+
+		$ordered = RelPlayerRecord::query()->join('team')->orderBy('team.team_name')->orderBy('player_id')->all();
+		$this->assertSame(['cat', 'ann', 'ben'], array_map(fn ($p) => $p->player_name, $ordered));
+
+		$query = RelPlayerRecord::query()->join('team')->where('team.team_name', 'reds')->orderBy('player_name', 'desc');
+		$this->assertSame('ben', $query->one()->player_name);
+		$this->assertSame(['ann'], array_map(fn ($p) => $p->player_name, (clone $query)->limit(1)->offset(1)->all()));
+		$this->assertSame(2, $query->count());
+		$this->assertTrue($query->exists());
+		$this->assertEquals(30, $query->sum('score'));
+	}
+
+	public function test_left_join_distinct_and_many_to_many_join()
+	{
+		$this->assertSame(['dan'], $this->sorted(RelPlayerRecord::query()->leftJoin('team')->whereNull('team.team_id')->all(), 'player_name'));
+		$this->assertSame(['greens'], $this->sorted(RelTeamRecord::query()->leftJoin('players')->whereNull('players.player_id')->all(), 'team_name'));
+		$this->assertSame(['greens'], $this->sorted(RelTeamRecord::query()->leftJoin('activePlayers')->whereNull('activePlayers.player_id')->all(), 'team_name'));
+
+		$this->assertCount(3, RelTeamRecord::query()->join('players')->all());
+		$teams = RelTeamRecord::query()->join('players')->distinct()->orderBy('team_id')->all();
+		$this->assertSame(['reds', 'blues'], array_map(fn ($t) => $t->team_name, $teams));
+		$this->assertSame(2, RelTeamRecord::query()->join('players')->distinct()->count());
+
+		$shooters = RelPlayerRecord::query()->join('skills')->where('skills.skill_name', 'shoot')->orderBy('player_id')->all();
+		$this->assertSame(['ann', 'cat'], array_map(fn ($p) => $p->player_name, $shooters));
+		$this->assertSame(['ben', 'dan'], $this->sorted(RelPlayerRecord::query()->leftJoin('skills')->whereNull('skills.skill_id')->all(), 'player_name'));
+	}
+
+	public function test_group_by_over_a_join()
+	{
+		$query = RelTeamRecord::query()
+			->leftJoin('players')
+			->select('team_name')
+			->selectAggregate('COUNT', 'players.player_id', 'players')
+			->selectAggregate('MAX', 'players.score', 'best')
+			->groupBy('team_name')
+			->orderBy('team_name');
+
+		$this->assertEquals(
+			[
+				['team_name' => 'blues', 'players' => 1, 'best' => 30],
+				['team_name' => 'greens', 'players' => 0, 'best' => null],
+				['team_name' => 'reds', 'players' => 2, 'best' => 20],
+			],
+			$query->rows()
+		);
+		$this->assertSame(3, $query->count());
+		$busy = (clone $query)->havingAggregate('COUNT', 'players.player_id', '>=', 2);
+		$this->assertEquals([['team_name' => 'reds', 'players' => 2, 'best' => 20]], $busy->rows());
+
+		$rows = RelPlayerRecord::query()->join('team')->select('player_name', 'team.team_name')->orderBy('player_id')->limit(2)->rows();
+		$this->assertSame([['player_name' => 'ann', 'team.team_name' => 'reds'], ['player_name' => 'ben', 'team.team_name' => 'reds']], $rows);
+	}
 }

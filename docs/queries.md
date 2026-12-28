@@ -2,7 +2,7 @@
 
 # Queries
 
-`TActiveRecordQuery` builds a query over the table of one record class from method calls. Every value is bound as a parameter, and every column is named by a property or a column of the record class. This page covers the conditions, ordering and limits, the methods that run a query, eager loading with `with()`, and relations as queries. It is new in 2.0.
+`TActiveRecordQuery` builds a query over the table of one record class from method calls. Every value is bound as a parameter, and every column is named by a property or a column of the record class. This page covers the conditions, ordering and limits, the methods that run a query, joins, grouped rows, eager loading with `with()`, and relations as queries. It is new in 2.0.
 
 A query builds SQL, so it applies to the SQL drivers. The finder methods of [Finders](finders.md) remain available, and `toCriteria()` passes a query to any of them.
 
@@ -132,6 +132,7 @@ UserRecord::query()->orderBy(['level' => 'desc', 'username' => 'asc']);
 | `exists()` | `true` when a row matches |
 | `sum($column)`, `avg($column)`, `min($column)`, `max($column)` | the value the driver returns; `null` when no row matches |
 | `delete()` | `int` number of rows deleted |
+| `rows()` | array of rows as arrays; see [Rows, Select Lists, and Groups](#rows-select-lists-and-groups) |
 | `toCriteria()` | a `TActiveRecordCriteria` with the condition, parameters, ordering, limit, and offset |
 
 - `count()`, `exists()`, the aggregates, and `delete()` do not apply the ordering. `count()` and the aggregates do not apply the limit and the offset.
@@ -143,6 +144,74 @@ UserRecord::query()->orderBy(['level' => 'desc', 'username' => 'asc']);
 $criteria = UserRecord::query()->where('level', '>', 3)->orderBy('username')->toCriteria();
 $users = UserRecord::finder()->withOrders()->findAll($criteria);
 ```
+
+---
+
+## Joins
+
+`join()` and `leftJoin()` join the table of a relation on the keys of the relation. The conditions and the ordering that follow name a column of the joined table as `relation.column`.
+
+```php
+// players of the Reds, by team name
+PlayerRecord::query()->join('team')->where('team.name', 'Reds')->orderBy('team.name')->all();
+
+// teams with a player who scored over 20, each team once
+TeamRecord::query()->join('players')->where('players.score', '>', 20)->distinct()->all();
+
+// teams without players
+TeamRecord::query()->leftJoin('players')->whereNull('players.id')->all();
+```
+
+| Call | Join |
+|---|---|
+| `join('team')` | `INNER JOIN`; a record without a related row is left out |
+| `leftJoin('team')` | `LEFT JOIN`; a record without a related row is kept, and its joined columns are `NULL` |
+| `distinct()` | `SELECT DISTINCT`; a record that matches several related rows is returned once |
+
+- `all()` and `one()` return records of the query's class from the columns of its own table. The joined columns filter and order; `with()` loads the related records.
+- A `MANY_TO_MANY` relation joins its association table and the related table.
+- The condition a relation declares is part of its `ON` clause. Its column names are written as declared, so a name that both tables hold needs its table name in the declaration.
+- A joined column takes the cast of its property in the related class.
+- Call `join()` before the first `relation.column` argument. A relation that is not joined throws `ar_query_unknown_join`.
+- A relation to the table of the query's own class throws `ar_query_join_self`. The join names tables without aliases.
+- `distinct()` with an ordering by a joined column is rejected by PostgreSQL, SQL Server, and Oracle, because the ordered column is not in the select list.
+- `count()`, `exists()`, `sum()`, `avg()`, `min()`, and `max()` run over the joined rows. `count()` with `distinct()` counts the distinct records.
+- `delete()` and `toCriteria()` throw `ar_query_compound` on a query with a join, a group, a select list, or `distinct()`.
+
+The package builds the SQL of such a query itself until the framework's command builder has joins and groups (pradosoft/prado#1801). The limit and the offset use the syntax of each driver; Oracle needs version 12c or later for them.
+
+---
+
+## Rows, Select Lists, and Groups
+
+`rows()` returns arrays in place of records. `select()`, `selectAggregate()`, and `selectRaw()` set its columns, and `groupBy()` groups it.
+
+```php
+$totals = PlayerRecord::query()
+    ->select('team_id')
+    ->selectAggregate('COUNT', '*', 'players')
+    ->selectAggregate('SUM', 'score', 'total')
+    ->groupBy('team_id')
+    ->havingAggregate('SUM', 'score', '>', 10)
+    ->orderBy('team_id')
+    ->rows();
+// [['team_id' => 1, 'players' => 2, 'total' => 30], ...]
+```
+
+| Method | Adds |
+|---|---|
+| `select('name', 'team.name')` | columns; the row holds each value under the name passed |
+| `selectAggregate('SUM', 'score', 'total')` | `COUNT`, `SUM`, `AVG`, `MIN`, or `MAX` of a column under an alias; `COUNT` takes `*` |
+| `selectRaw('score * 2', 'doubled')` | SQL text under an alias; the text is not checked or quoted |
+| `groupBy('team_id', 'team.name')` | `GROUP BY` columns |
+| `havingAggregate('COUNT', '*', '>=', 2)` | a `HAVING` condition on an aggregate, with a bound value |
+| `havingRaw('SUM(score) > ?', [10])` | SQL text as a `HAVING` condition, with the parameters of `whereRaw()` |
+
+- Without a select list, `rows()` returns the declared columns under their property names.
+- A value in a row is the database value as the driver returns it. No cast applies, and a number can be an `int` on one driver and a numeric string on another.
+- An alias holds letters, digits, and underscores (`ar_query_invalid_alias`).
+- Several `HAVING` conditions join with `AND`.
+- A query with a group or a select list returns `rows()`, `count()`, and `exists()`. `count()` counts the groups. `all()`, `one()`, and the single aggregates throw `ar_query_rows_only`.
 
 ---
 

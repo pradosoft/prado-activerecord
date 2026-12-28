@@ -655,4 +655,242 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$this->expectException(TActiveRecordException::class);
 		$team->nope();
 	}
+
+	// ----- joins -----
+
+	public function testJoin_filtersAndOrdersByAJoinedColumn()
+	{
+		$query = QryPlayer::query()->join('team')->where('team.name', 'reds')->where('active', true);
+
+		$this->assertSame(
+			'"qry_team"."team_name" = :arq1 AND "qry_player"."active" = :arq2',
+			$query->getCondition()
+		);
+		$this->assertSame(['ann'], $this->names($query->all()));
+		$this->assertStringContainsString(
+			'FROM "qry_player" INNER JOIN "qry_team" ON "qry_team"."id" = "qry_player"."team_id" WHERE',
+			end($this->sql)
+		);
+		$this->assertStringStartsWith('SELECT "qry_player"."id", "qry_player"."team_id"', end($this->sql));
+
+		$ordered = QryPlayer::query()->join('team')->orderBy('team.name')->orderBy('name', 'desc');
+		$this->assertSame(['team.team_name' => 'asc', 'name' => 'desc'], $ordered->getOrdersBy());
+		$this->assertSame(['cat', 'ben', 'ann'], $this->names($ordered->all()));
+		$this->assertContainsOnlyInstancesOf(QryPlayer::class, $ordered->all());
+	}
+
+	public function testJoin_conditionAddedBeforeTheJoinIsQualified()
+	{
+		$query = QryPlayer::query()->where('name', 'like', '%a%')->join('team')->where('team.founded', 1901);
+
+		$this->assertSame(['ann'], $this->names($query->all()));
+		$this->assertStringContainsString('"qry_player"."name" LIKE', end($this->sql));
+	}
+
+	public function testJoin_innerDropsAndLeftKeepsRecordsWithoutARelatedRow()
+	{
+		$this->assertSame(['ann', 'ben', 'cat'], $this->names(QryPlayer::query()->join('team')->orderBy('id')->all()));
+		$this->assertSame(['ann', 'ben', 'cat', 'dan?'], $this->names(QryPlayer::query()->leftJoin('team')->orderBy('id')->all()));
+		$this->assertSame(['dan?'], $this->names(QryPlayer::query()->leftJoin('team')->whereNull('team.id')->all()));
+		$this->assertSame(['greens'], $this->names(QryTeam::query()->leftJoin('players')->whereNull('players.id')->all()));
+	}
+
+	public function testJoin_hasManyRepeatsARecordAndDistinctReturnsItOnce()
+	{
+		$this->assertSame(['reds', 'reds', 'blues'], $this->names(QryTeam::query()->join('players')->orderBy('id')->all()));
+		$this->assertSame(['reds', 'blues'], $this->names(QryTeam::query()->join('players')->orderBy('id')->distinct()->all()));
+		$this->assertSame(['reds'], $this->names(QryTeam::query()->join('players')->where('players.score', '<', 30)->distinct()->all()));
+		$this->assertSame(['reds', 'reds', 'blues'], array_map(fn ($t) => $t->name, QryTeam::query()->join('players')->orderBy('id')->distinct(false)->all()));
+	}
+
+	public function testJoin_manyToManyJoinsTheAssociationTable()
+	{
+		$query = QryPlayer::query()->join('skills')->where('skills.name', 'shoot')->orderBy('id');
+
+		$this->assertSame(['ann', 'cat'], $this->names($query->all()));
+		$this->assertStringContainsString(
+			'INNER JOIN "qry_player_skill" ON "qry_player_skill"."player_id" = "qry_player"."id" INNER JOIN "qry_skill" ON "qry_skill"."id" = "qry_player_skill"."skill_id"',
+			end($this->sql)
+		);
+		$this->assertSame(['ben', 'dan?'], $this->names(QryPlayer::query()->leftJoin('skills')->whereNull('skills.id')->orderBy('id')->all()));
+	}
+
+	public function testJoin_declaredConditionIsPartOfTheJoin()
+	{
+		$query = QryTeam::query()->leftJoin('activePlayers')->whereNull('activePlayers.id');
+
+		$this->assertSame(['greens'], $this->names($query->all()));
+		$this->assertStringContainsString('"qry_player"."team_id" = "qry_team"."id" AND (active = :arq1)', end($this->sql));
+	}
+
+	public function testJoin_severalRelationsValuesAndGroups()
+	{
+		$query = QryPlayer::query()
+			->join('team')
+			->join('skills')
+			->join('team')
+			->where(fn (TActiveRecordQuery $q) => $q->where('team.name', 'blues')->orWhere('skills.name', 'pass'))
+			->whereIn('rank', [QryRank::Pro])
+			->distinct()
+			->orderBy('id');
+
+		$this->assertSame(['ann', 'cat'], $this->names($query->all()));
+		$this->assertSame(1, substr_count(end($this->sql), 'JOIN "qry_team"'));
+	}
+
+	public function testJoin_limitOffsetOneCountExistsAndAggregates()
+	{
+		$query = QryPlayer::query()->join('team')->where('team.name', 'reds')->orderBy('name', 'desc');
+
+		$this->assertSame(['ben'], $this->names((clone $query)->limit(1)->all()));
+		$this->assertSame(['ann'], $this->names((clone $query)->limit(1)->offset(1)->all()));
+		$this->assertSame('ben', $query->one()->name);
+		$this->assertNull(QryPlayer::query()->join('team')->where('team.name', 'none')->one());
+		$this->assertSame(2, $query->count());
+		$this->assertTrue($query->exists());
+		$this->assertFalse(QryPlayer::query()->join('team')->where('team.name', 'none')->exists());
+		$this->assertEquals(30, $query->sum('score'));
+		$this->assertEquals(1901, $query->max('team.founded'));
+		$this->assertSame(3, QryTeam::query()->join('players')->count());
+		$this->assertSame(2, QryTeam::query()->join('players')->distinct()->count());
+	}
+
+	public function testJoin_eagerLoadingStillApplies()
+	{
+		$players = QryPlayer::query()->join('team')->where('team.name', 'reds')->orderBy('id')->with('team', 'skills')->all();
+
+		$this->assertSame('reds', $players[0]->team->name);
+		$this->assertSame(['pass', 'shoot'], $this->names($players[0]->skills));
+	}
+
+	public function testJoin_errors()
+	{
+		try {
+			QryPlayer::query()->where('team.name', 'reds');
+			$this->fail('A relation that is not joined has no columns.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_query_unknown_join', $e->getErrorCode());
+		}
+		try {
+			QryPlayer::query()->join('team')->where('team.nope', 1);
+			$this->fail('The joined table has no such column.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_query_unknown_column', $e->getErrorCode());
+		}
+		try {
+			QryPlayer::query()->join('nope');
+			$this->fail('The class declares no such relation.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_undefined_relation_prop', $e->getErrorCode());
+		}
+		try {
+			QryPlayer::query()->join('team')->where('team.name', 'reds')->delete();
+			$this->fail('A joined query does not delete.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_query_compound', $e->getErrorCode());
+		}
+		$this->expectException(TActiveRecordException::class);
+		QryPlayer::query()->join('team')->toCriteria();
+	}
+
+	// ----- rows, select, group -----
+
+	public function testRows_returnsTheDeclaredColumnsByPropertyName()
+	{
+		$rows = QryTeam::query()->orderBy('id')->limit(2)->rows();
+
+		$this->assertEquals([['id' => 1, 'name' => 'reds', 'founded' => 1901], ['id' => 2, 'name' => 'blues', 'founded' => null]], $rows);
+		$this->assertSame(['id', 'name', 'founded'], array_keys($rows[0]));
+		$this->assertSame([], QryTeam::query()->where('id', 99)->rows());
+	}
+
+	public function testSelect_namesTheColumnsOfTheRows()
+	{
+		$rows = QryPlayer::query()->join('team')->select('name', 'team.name', 'rank')->where('active', true)->orderBy('id')->rows();
+
+		$this->assertSame(
+			[['name' => 'ann', 'team.name' => 'reds', 'rank' => 'pro'], ['name' => 'cat', 'team.name' => 'blues', 'rank' => 'pro']],
+			$rows
+		);
+		$this->assertEquals([['rank' => 'pro'], ['rank' => 'rookie']], QryPlayer::query()->select('rank')->distinct()->orderBy('rank')->rows());
+	}
+
+	public function testGroupBy_aggregatesPerGroup()
+	{
+		$rows = QryPlayer::query()
+			->select('team_id')
+			->selectAggregate('count', '*', 'players')
+			->selectAggregate('SUM', 'score', 'total')
+			->whereNotNull('team_id')
+			->groupBy('team_id')
+			->orderBy('team_id')
+			->rows();
+
+		$this->assertEquals([['team_id' => 1, 'players' => 2, 'total' => 30], ['team_id' => 2, 'players' => 1, 'total' => 30]], $rows);
+		$this->assertStringContainsString('GROUP BY "qry_player"."team_id" ORDER BY "qry_player"."team_id" ASC', end($this->sql));
+	}
+
+	public function testGroupBy_joinedColumnAndHaving()
+	{
+		$query = QryTeam::query()
+			->leftJoin('players')
+			->select('name')
+			->selectAggregate('COUNT', 'players.id', 'players')
+			->selectAggregate('MAX', 'players.score', 'best')
+			->groupBy('name')
+			->orderBy('name');
+
+		$this->assertEquals(
+			[['name' => 'blues', 'players' => 1, 'best' => 30], ['name' => 'greens', 'players' => 0, 'best' => null], ['name' => 'reds', 'players' => 2, 'best' => 20]],
+			$query->rows()
+		);
+		$this->assertSame(3, $query->count(), 'count() counts the groups.');
+
+		$busy = (clone $query)->havingAggregate('COUNT', 'players.id', '>=', 1);
+		$this->assertSame(['blues', 'reds'], array_column($busy->rows(), 'name'));
+		$this->assertSame(2, $busy->count());
+		$this->assertTrue($busy->exists());
+		$this->assertSame(['reds'], array_column((clone $busy)->havingRaw('MAX("qry_player"."score") < ?', [25])->rows(), 'name'));
+		$this->assertSame(['reds'], array_column((clone $busy)->limit(1)->offset(1)->rows(), 'name'));
+		$this->assertFalse((clone $query)->havingAggregate('count', '*', '>', 5)->exists());
+	}
+
+	public function testSelectRaw_addsAnExpression()
+	{
+		$rows = QryPlayer::query()->select('name')->selectRaw('score * 2', 'doubled')->where('id', 3)->rows();
+
+		$this->assertEquals([['name' => 'cat', 'doubled' => 60]], $rows);
+	}
+
+	public function testGroupBy_recordsAndSingleAggregatesAreRefused()
+	{
+		$query = QryPlayer::query()->select('team_id')->groupBy('team_id');
+		foreach ([fn () => $query->all(), fn () => $query->one(), fn () => $query->sum('score')] as $call) {
+			try {
+				$call();
+				$this->fail('A grouped query returns rows.');
+			} catch (TActiveRecordException $e) {
+				$this->assertSame('ar_query_rows_only', $e->getErrorCode());
+			}
+		}
+	}
+
+	public function testSelect_invalidAggregateAliasAndOperatorThrow()
+	{
+		foreach ([
+			'ar_query_invalid_aggregate' => fn () => QryPlayer::query()->selectAggregate('MEDIAN', 'score', 'm'),
+			'ar_query_invalid_alias' => fn () => QryPlayer::query()->selectAggregate('SUM', 'score', 'a b'),
+			'ar_query_invalid_operator' => fn () => QryPlayer::query()->havingAggregate('SUM', 'score', 'LIKE', 1),
+			'ar_query_unknown_column' => fn () => QryPlayer::query()->selectAggregate('SUM', '*', 'total'),
+		] as $code => $call) {
+			try {
+				$call();
+				$this->fail($code);
+			} catch (TActiveRecordException $e) {
+				$this->assertSame($code, $e->getErrorCode());
+			}
+		}
+		$this->expectException(TActiveRecordException::class);
+		QryPlayer::query()->selectRaw('1', 'x; DROP');
+	}
 }
