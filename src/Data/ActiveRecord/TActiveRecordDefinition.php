@@ -67,6 +67,8 @@ class TActiveRecordDefinition
 	private array $_relations = [];
 	/** @var string[] */
 	private array $_lazyRelationProperties = [];
+	/** @var string[] the relation properties that `save()` cascades to. */
+	private array $_cascadeRelations = [];
 	/** @var array<string, true> */
 	private array $_uninitializedProperties = [];
 	/** @var array<string, IRecordCast> */
@@ -125,8 +127,12 @@ class TActiveRecordDefinition
 			}
 			$isRelation = false;
 			foreach ($property->getAttributes(TRecordRelation::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
-				$attributeRelations[strtolower($name)] = [$name, $attribute->newInstance()->toRelationArray()];
+				$relation = $attribute->newInstance();
+				$attributeRelations[strtolower($name)] = [$name, $relation->toRelationArray()];
 				$isRelation = true;
+				if ($relation->getCascade()) {
+					$this->_cascadeRelations[] = $name;
+				}
 				if (isset($this->_uninitializedProperties[$name])) {
 					$this->_lazyRelationProperties[] = $name;
 				}
@@ -246,6 +252,15 @@ class TActiveRecordDefinition
 	public function getRelations(): array
 	{
 		return $this->_relations;
+	}
+
+	/**
+	 * @return string[] the relation properties whose attribute states `cascade: true`:
+	 *   {@see TActiveRecord::save()} saves their related records with the record.
+	 */
+	public function getCascadeRelations(): array
+	{
+		return $this->_cascadeRelations;
 	}
 
 	/**

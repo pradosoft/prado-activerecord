@@ -299,7 +299,7 @@ class ItemRecord extends TActiveRecord
 
 ## Saving Related Records
 
-`save()` writes the record's own row only. Related records are saved either one by one or through the relation handler's `updateAssociatedRecords()`.
+`save()` writes the record's own row, and the related records of a relation that states `cascade: true` ([Cascade on save](#cascade-on-save)). Other related records are saved one by one, with `saveWith()`, or through the relation handler's `updateAssociatedRecords()`.
 
 ### One by one
 
@@ -334,6 +334,40 @@ $player->save();
 ```
 
 Removing a record from a relation array does not delete its row, and setting a `BELONGS_TO` property to `null` does not clear the foreign key. Delete rows with `delete()`, `deleteByPk()`, or `deleteAll()`, or with `ON DELETE CASCADE` constraints. An association row is removed with `unlinkRelation()` or `syncRelation()`.
+
+### Cascade on save
+
+A relation attribute with `cascade: true` makes `save()` save the related records the record holds (2.0). `saveWith()` does the same for the relations it names, on any record class.
+
+```php
+class TeamRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public ?string $name = null;
+
+    #[THasMany(PlayerRecord::class, 'team_id', cascade: true)]
+    public array $players = [];
+}
+
+$team = new TeamRecord(['name' => 'Blues']);
+$team->players = [new PlayerRecord(['name' => 'Ann'])];
+$team->save();                          // inserts the team, then the player with its team_id
+
+$player->saveWith('profile', 'skills'); // relations without cascade, or of a $RELATIONS class
+```
+
+| Relation | Order | Write |
+|---|---|---|
+| `BELONGS_TO` | before the record | saves the related record, then copies its key to the foreign key of the record |
+| `HAS_ONE`, `HAS_MANY` | after the record | copies the key of the record to the foreign key of each related record, then saves it |
+| `MANY_TO_MANY` | after the record | saves each related record, then adds the association rows that are missing |
+
+- A relation that is not loaded, or holds `null` or an empty list, is skipped. The save does not load it.
+- A related record is saved with its own `save()`: it raises its events, writes its modified columns, and cascades its own `cascade: true` relations. Two records that refer to each other are each saved once.
+- A record that was removed from a relation list keeps its row and its association row. `unlinkRelation()` and `syncRelation()` delete association rows.
+- The saves run in one transaction. A transaction that is active on the connection is used and left open. Otherwise the save begins one, commits it when every save returns `true`, and rolls it back when one returns `false` or throws.
+- After a rollback the records keep the keys and states the saves gave them. Read them again before another save.
+- `save()` of a class without a `cascade: true` relation runs as in version 1, without a transaction.
 
 ### Writing a many-to-many relation
 

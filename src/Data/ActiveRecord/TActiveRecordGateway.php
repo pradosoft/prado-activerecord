@@ -525,7 +525,6 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function insert(TActiveRecord $record)
 	{
-		//$this->updateAssociatedRecords($record,true);
 		$command = $this->getCommand($record);
 		$values = $this->getInsertValues($record);
 		$this->beginInsert();
@@ -539,7 +538,6 @@ class TActiveRecordGateway extends \Prado\TComponent
 			$this->updateRecordKeys($record, $this->getCommand($record)->getTableInfo());
 			$record->acceptRecordChanges();
 		}
-		//$this->updateAssociatedRecords($record);
 		return $result;
 	}
 
@@ -702,7 +700,6 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function update(TActiveRecord $record)
 	{
-		//$this->updateAssociatedRecords($record,true);
 		[$data, $current] = $this->getUpdateValues($record);
 		$command = $this->getCommand($record);
 		$tableInfo = $command->getTableInfo();
@@ -735,7 +732,6 @@ class TActiveRecordGateway extends \Prado\TComponent
 			$record->setRecordKeys($current);
 			$record->acceptRecordChanges();
 		}
-		//$this->updateAssociatedRecords($record);
 		return $result;
 	}
 

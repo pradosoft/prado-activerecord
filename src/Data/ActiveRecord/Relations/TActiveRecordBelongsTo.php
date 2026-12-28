@@ -135,7 +135,9 @@ class TActiveRecordBelongsTo extends TActiveRecordRelation
 		$obj = $this->getContext()->getSourceRecord();
 		$fkObject = $obj->getColumnValue($this->getContext()->getProperty());
 		if ($fkObject !== null) {
-			$fkObject->save();
+			if (!$fkObject->save()) {
+				return false;
+			}
 			$source = $this->getSourceRecord();
 			$fkeys = $this->findForeignKeys($source, $fkObject);
 			foreach ($fkeys as $srcKey => $fKey) {

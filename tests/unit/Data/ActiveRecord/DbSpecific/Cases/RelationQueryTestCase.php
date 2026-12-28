@@ -354,4 +354,35 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertCount(2, $result['unlinked']);
 		$this->assertSame(0, $ann->skills()->count());
 	}
+
+	public function test_save_with_writes_the_related_records()
+	{
+		$team = new RelTeamRecord(['team_id' => 9, 'team_name' => 'golds']);
+		$eve = new RelPlayerRecord(['player_id' => 9, 'player_name' => 'eve', 'score' => 5]);
+		$eve->profile = new RelProfileRecord(['bio' => 'rookie']);
+		$eve->skills = [RelSkillRecord::finder()->findByPk(1), new RelSkillRecord(['skill_id' => 9, 'skill_name' => 'dribble'])];
+		$team->players = [$eve];
+
+		$this->assertTrue($team->saveWith('players'));
+		$this->assertEquals(9, $eve->team_id);
+		$this->assertSame(['eve'], $this->sorted(RelTeamRecord::finder()->findByPk(9)->players()->all(), 'player_name'));
+		$this->assertNull($eve->profile()->one(), 'The player states no cascade.');
+
+		$this->assertTrue($eve->saveWith('profile', 'skills'));
+		$this->assertSame('rookie', RelPlayerRecord::finder()->findByPk(9)->profile()->one()->bio);
+		$this->assertSame(['dribble', 'pass'], $this->sorted($eve->skills()->all(), 'skill_name'));
+
+		$eve->player_name = 'eva';
+		$eve->profile->bio = 'regular';
+		$this->assertTrue($team->saveWith('players'));
+		$this->assertTrue($eve->saveWith('profile'));
+		$this->assertSame('eva', RelPlayerRecord::finder()->findByPk(9)->player_name);
+		$this->assertSame('regular', $eve->profile()->one()->bio);
+
+		$fay = new RelPlayerRecord(['player_id' => 10, 'player_name' => 'fay']);
+		$fay->team = new RelTeamRecord(['team_id' => 10, 'team_name' => 'pinks']);
+		$this->assertTrue($fay->saveWith('team'));
+		$this->assertEquals(10, $fay->team_id);
+		$this->assertSame('pinks', RelPlayerRecord::finder()->findByPk(10)->team()->one()->team_name);
+	}
 }

@@ -35,6 +35,12 @@ namespace Prado\Data\ActiveRecord\Attributes;
  *
  * A relation attribute replaces a `$RELATIONS` entry of the same property name.
  *
+ * `cascade: true` saves the related records of the property with the record:
+ * ```php
+ * #[THasMany(PlayerRecord::class, 'team_id', cascade: true)]
+ * public array $players = [];
+ * ```
+ *
  * @author Brad Anderson <belisoful@icloud.com>
  * @since 2.0.0 of prado-activerecord
  */
@@ -46,13 +52,24 @@ abstract class TRecordRelation
 	 *   table of a MANY_TO_MANY relation; null reads the foreign key from the table metadata.
 	 * @param ?string $condition a SQL condition on the related records.
 	 * @param array $parameters the parameters of the condition.
+	 * @param bool $cascade true to save the related records of the property when the
+	 *   record is saved ({@see \Prado\Data\ActiveRecord\TActiveRecord::save()}).
 	 */
 	public function __construct(
 		private readonly string $recordClass,
 		private readonly ?string $key = null,
 		private readonly ?string $condition = null,
-		private readonly array $parameters = []
+		private readonly array $parameters = [],
+		private readonly bool $cascade = false
 	) {
+	}
+
+	/**
+	 * @return bool true when `save()` of the record saves the related records of the property.
+	 */
+	public function getCascade(): bool
+	{
+		return $this->cascade;
 	}
 
 	/**

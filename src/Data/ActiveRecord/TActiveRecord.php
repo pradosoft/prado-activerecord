@@ -477,10 +477,41 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	public function getIsRelationLoaded(string $name): bool
 	{
-		if (($relation = $this->getRecordRelation($name)) === null || $this->canGetProperty($name)) {
+		if (($relation = $this->getRecordRelation($name)) === null || !$this->getIsLazyRelation($relation[0])) {
 			return true;
 		}
 		return array_key_exists($relation[0], $this->_relationsObjs);
+	}
+
+	/**
+	 * @param string $name the relation name as the class declares it.
+	 * @return bool true when the relation loads on the first read of its property: the
+	 *   class has no getter for it, and declares no property for it or a typed property
+	 *   without a default value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getIsLazyRelation(string $name): bool
+	{
+		if ($this->canGetProperty($name)) {
+			return false;
+		}
+		$definition = static::getRecordDefinition();
+		return !in_array($name, $definition->getPropertyNames(), true)
+			|| in_array($name, $definition->getLazyRelationProperties(), true);
+	}
+
+	/**
+	 * @param string $name the relation name as the class declares it.
+	 * @return mixed the related record or records the record holds; null when the
+	 *   relation is not loaded. The read runs no query.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getLoadedRelationValue(string $name)
+	{
+		if ($this->getIsLazyRelation($name)) {
+			return $this->_relationsObjs[$name] ?? null;
+		}
+		return $this->canGetProperty($name) ? $this->getColumnValue($name) : ($this->$name ?? null);
 	}
 
 	/**
@@ -823,8 +854,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	private function resetLazyRelation(string $name): void
 	{
-		if (!$this->canGetProperty($name)) {
-			unset($this->_relationsObjs[$this->getRecordRelation($name)[0]]);
+		$name = $this->getRecordRelation($name)[0];
+		if ($this->getIsLazyRelation($name)) {
+			unset($this->_relationsObjs[$name]);
 		}
 	}
 
@@ -874,9 +906,115 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * Saves the current record to the database, insert or update is automatically determined.
 	 * An update selects the row by {@see getRecordKeys()} and writes the primary key
 	 * columns whose values changed.
+	 *
+	 * A relation whose attribute states `cascade: true` is saved with the record
+	 * ({@see saveWith()}).
 	 * @return bool true if record was saved successfully, false otherwise.
 	 */
 	public function save()
+	{
+		$cascade = static::getRecordDefinition()->getCascadeRelations();
+		return count($cascade) > 0 ? $this->saveCascade($cascade) : $this->saveRecord();
+	}
+
+	/**
+	 * Saves the record and the related records it holds for the named relations, in
+	 * one transaction. The relations whose attribute states `cascade: true` are
+	 * included.
+	 * ```php
+	 * $team->players[] = new PlayerRecord(['name' => 'Ann']);
+	 * $team->saveWith('players');
+	 * ```
+	 *
+	 * | Relation | Order | Write |
+	 * |---|---|---|
+	 * | `BELONGS_TO` | before the record | saves the related record, then copies its key to the foreign key of this record |
+	 * | `HAS_ONE`, `HAS_MANY` | after the record | copies the key of this record to the foreign key of each related record, then saves it |
+	 * | `MANY_TO_MANY` | after the record | saves each related record, then adds the association rows that are missing |
+	 *
+	 * - A relation that is not loaded, or holds null or an empty list, is skipped. The save runs no query to load it.
+	 * - A related record is saved with its own `save()`, so it raises its events, writes its modified columns, and cascades its own `cascade: true` relations. A record that is being saved further up is not saved again.
+	 * - A record that was removed from a relation list keeps its row and its association row.
+	 * - A transaction that is active on the connection is used and left open. Otherwise the save begins one, commits it when every save returns true, and rolls it back when one returns false or throws. The records keep the values and states the saves gave them.
+	 * @param string ...$relations the relation names.
+	 * @throws TActiveRecordException when the class declares no such relation.
+	 * @return bool true when the record and every related record were saved.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function saveWith(string ...$relations): bool
+	{
+		$names = static::getRecordDefinition()->getCascadeRelations();
+		foreach ($relations as $relation) {
+			$definition = $this->getRecordRelation($relation);
+			if ($definition === null) {
+				throw new TActiveRecordException('ar_undefined_relation_prop', $relation, $this::class, 'RELATIONS');
+			}
+			$names[] = $definition[0];
+		}
+		return $this->saveCascade(array_values(array_unique($names)));
+	}
+
+	/**
+	 * Saves the record with the related records of the given relations ({@see saveWith()}).
+	 * @param string[] $names the relation names as the class declares them.
+	 * @return bool true when the record and every related record were saved.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function saveCascade(array $names): bool
+	{
+		static $saving = [];
+		$id = spl_object_id($this);
+		if (isset($saving[$id])) {
+			return true;
+		}
+		$before = [];
+		$after = [];
+		foreach ($names as $name) {
+			$value = $this->getLoadedRelationValue($name);
+			if ($value === null || (is_countable($value) && count($value) === 0)) {
+				continue;
+			}
+			$context = $this->createRelationContext($name);
+			if ($context->getRelationType() === self::BELONGS_TO) {
+				$before[] = $context;
+			} else {
+				$after[] = $context;
+			}
+		}
+		$saving[$id] = true;
+		$connection = $this->getDbConnection();
+		$current = $connection->getCurrentTransaction();
+		$transaction = $current !== null && $current->getActive() ? null : $connection->beginTransaction();
+		try {
+			$saved = true;
+			foreach ($before as $context) {
+				$saved = $saved && $context->getRelationHandler()->updateAssociatedRecords();
+			}
+			$saved = $saved && $this->saveRecord();
+			foreach ($after as $context) {
+				$saved = $saved && $context->getRelationHandler()->updateAssociatedRecords();
+			}
+			if ($saved) {
+				$transaction?->commit();
+			} else {
+				$transaction?->rollback();
+			}
+			return $saved;
+		} catch (\Throwable $e) {
+			$transaction?->rollback();
+			throw $e;
+		} finally {
+			unset($saving[$id]);
+		}
+	}
+
+	/**
+	 * Inserts or updates the row of this record. {@see save()} calls it, after the
+	 * `BELONGS_TO` records of a cascade and before the others.
+	 * @return bool true if record was saved successfully, false otherwise.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function saveRecord(): bool
 	{
 		$gateway = $this->getRecordGateway();
 		$param = new TActiveRecordChangeEventParameter();

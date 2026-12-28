@@ -45,10 +45,10 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
 | `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
-| `THasMany` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_MANY` |
-| `THasOne` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_ONE` |
-| `TBelongsTo` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `BELONGS_TO` |
-| `TManyToMany` | public property | record class, association table, condition, parameters | `$RELATIONS` entry with `MANY_TO_MANY` |
+| `THasMany` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_MANY` |
+| `THasOne` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_ONE` |
+| `TBelongsTo` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `BELONGS_TO` |
+| `TManyToMany` | public property | record class, association table, condition, parameters, `cascade` | `$RELATIONS` entry with `MANY_TO_MANY` |
 
 Every argument after the record class is optional. The foreign key and association table arguments take the same strings as the third element of a `$RELATIONS` entry (see [Relations](relations.md)).
 
@@ -268,6 +268,7 @@ $mine->save();     // throws TActiveRecordStaleException: no row has id 1 and ve
 
 - A relation that loads on the first read keeps its result. `isset()` reports whether it is loaded and not null, without loading it. `unset()` discards the result.
 - Assigning the property sets the value and no query runs.
+- `cascade: true` on a relation attribute saves the related records of the property when the record is saved. See [Cascade on save](relations.md#cascade-on-save).
 - `with<Property>()` without arguments uses the condition and parameters the relation declares. A criteria argument replaces them. Version 1 ignored the declared condition in `with<Property>()`.
 - The property type documents the value. PHP does not check it for a relation that loads on the first read, because the record keeps the value outside the property.
 

@@ -42,6 +42,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | `linkRelation($name, $targets)`, `unlinkRelation($name, $targets = null)` | `int` association rows added or deleted for a `MANY_TO_MANY` relation |
 | `syncRelation($name, $targets)` | The added and deleted pairs after matching the association rows to a list |
 | `save()` | `true` when the row is inserted or updated, `false` otherwise |
+| `saveWith(...$relations)` | `true` when the record and the related records of the named relations are saved, in one transaction |
 | `insertOrIgnore()` | Last insert id or `true` when the row is inserted; `false` when it conflicts |
 | `upsert($updateData = null, $conflictColumns = null)` | Last insert id or `true` when the row is inserted or updated, `false` otherwise |
 | `delete()` | `true` when the row is deleted, `false` otherwise |
