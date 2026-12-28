@@ -13,9 +13,11 @@ namespace Prado\Data\ActiveRecord;
 use Prado\Data\ActiveRecord\Attributes\TRecordColumn;
 use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
+use Prado\Data\ActiveRecord\Attributes\TRecordVersion;
 use Prado\Data\ActiveRecord\Casts\IRecordCast;
 use Prado\Data\ActiveRecord\Casts\TDateTimeCast;
 use Prado\Data\ActiveRecord\Casts\TEnumCast;
+use Prado\Data\ActiveRecord\Exceptions\TActiveRecordConfigurationException;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\TComponentReflection;
 use ReflectionProperty;
@@ -69,6 +71,8 @@ class TActiveRecordDefinition
 	private array $_uninitializedProperties = [];
 	/** @var array<string, IRecordCast> */
 	private array $_casts = [];
+	/** @var ?string the name of the property with {@see TRecordVersion}. */
+	private ?string $_versionProperty = null;
 
 	/**
 	 * Returns the definition of a record class, built on the first call for the class.
@@ -112,6 +116,12 @@ class TActiveRecordDefinition
 					$attributeColumns[strtolower($column->getName())] = $name;
 				}
 				$cast = $column->getCast() ?? $cast;
+			}
+			if (count($property->getAttributes(TRecordVersion::class)) > 0) {
+				if ($this->_versionProperty !== null) {
+					throw new TActiveRecordConfigurationException('ar_version_multiple', $className, $this->_versionProperty, $name);
+				}
+				$this->_versionProperty = $name;
 			}
 			$isRelation = false;
 			foreach ($property->getAttributes(TRecordRelation::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
@@ -175,6 +185,15 @@ class TActiveRecordDefinition
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * @return ?string the name of the property with {@see TRecordVersion}; null when the
+	 *   record class has no optimistic locking.
+	 */
+	public function getVersionProperty(): ?string
+	{
+		return $this->_versionProperty;
 	}
 
 	/**

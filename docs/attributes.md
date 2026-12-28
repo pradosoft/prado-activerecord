@@ -44,6 +44,7 @@ $team->players;     // PlayerRecord[], one query on the first read
 |---|---|---|---|
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
+| `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
 | `THasMany` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_MANY` |
 | `THasOne` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `BELONGS_TO` |
@@ -193,6 +194,46 @@ $user->save();                               // true; no statement runs
 - A column that an insert left to its database default is not overwritten with `NULL` by a later update.
 - `acceptRecordChanges()` takes the current values as the row without writing them.
 - `OnUpdate` is raised for a `save()` that writes nothing.
+
+## Optimistic Locking
+
+`TRecordVersion` marks the integer property that counts the writes of a row. A record class with a version property detects a row that another writer changed after the record read it.
+
+```php
+#[TRecordTable('articles')]
+class ArticleRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public ?string $title = null;
+
+    #[TRecordVersion]
+    public ?int $version = null;
+}
+
+$mine = ArticleRecord::finder()->findByPk(1);     // version 3
+$theirs = ArticleRecord::finder()->findByPk(1);   // version 3
+
+$theirs->title = 'Theirs';
+$theirs->save();   // UPDATE articles SET title = ?, version = 4 WHERE id = ? AND version = ?
+
+$mine->title = 'Mine';
+$mine->save();     // throws TActiveRecordStaleException: no row has id 1 and version 3
+```
+
+| Operation | Version |
+|---|---|
+| `save()` of a new record | a `null` version is written as 1; a given version is kept |
+| `save()` of a loaded record with changes | the row is matched by its key and the version the record read; the version is written one higher and the property is updated |
+| `save()` of a loaded record without changes | no statement; the version is unchanged |
+| `delete()` | the row is matched by its key and the version the record read |
+| update or delete matches no row | `TActiveRecordStaleException` (`ar_record_stale`); the record keeps its values, its changes, and its state |
+
+- The gateway writes the version. A value the application assigns to the property of a loaded record is not written.
+- A row whose version column is `NULL` matches with `IS NULL` and is written as 1, so the column can be added to a table that has rows.
+- A record class has one version property. `TRecordColumn` names its column when the names differ. The attribute also works on an untyped property of a version 1 style class.
+- A stale record is resolved by the application: read the row again, apply the change, and save.
+- The check covers `save()` and `delete()` of a record. `deleteByPk()`, `deleteAll()`, `insertOrIgnore()`, `upsert()`, and SQL run on the connection do not check or increment the version. A schemaless table has no version check.
+- The version increment changes the row, so a driver that reports changed rows, such as MySQL, reports one row for every successful versioned update.
 
 ## Relation Properties
 

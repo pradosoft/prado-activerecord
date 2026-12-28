@@ -11,6 +11,7 @@
 namespace Prado\Data\ActiveRecord;
 
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
+use Prado\Data\ActiveRecord\Exceptions\TActiveRecordStaleException;
 use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
 use Prado\Data\Common\IDataSchemalessTableInfo;
 use Prado\Data\Common\IDataCriteriaBuilder;
@@ -605,11 +606,16 @@ class TActiveRecordGateway extends \Prado\TComponent
 		if ($this->getIsSchemaless($tableInfo)) {
 			return array_filter($record->getRecordColumnValues(), fn ($value) => $value !== null);
 		}
+		$versionColumn = $this->getVersionColumn($record, $tableInfo);
 		foreach ($tableInfo->getColumns() as $name => $column) {
 			if ($column->getIsExcluded() || !$record->hasRecordColumn($name)) {
 				continue;
 			}
 			$value = $record->getColumnValue($name);
+			if ($value === null && $name === $versionColumn) {
+				$record->setColumnValue($name, 1);
+				$value = 1;
+			}
 			if (!$column->getAllowNull() && $value === null && !$column->hasSequence() && ($column->getDefaultValue() === TDbTableColumn::UNDEFINED_VALUE)) {
 				throw new TActiveRecordException(
 					'ar_value_must_not_be_null',
@@ -687,7 +693,11 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * The columns that differ from the row the record was read from are written
 	 * ({@see TActiveRecord::getIsColumnModified()}); a record without a snapshot writes
 	 * every column. No statement runs when no column differs.
+	 * A record with a version property ({@see \Prado\Data\ActiveRecord\Attributes\TRecordVersion})
+	 * also matches the version it read and writes the version one higher.
 	 * @param TActiveRecord $record dirty record.
+	 * @throws TActiveRecordStaleException when the record has a version property and no row
+	 *   has its key and the version it read.
 	 * @return bool|int number of rows affected, or true when no column differs.
 	 */
 	public function update(TActiveRecord $record)
@@ -699,16 +709,25 @@ class TActiveRecordGateway extends \Prado\TComponent
 		[$values, $keys] = $this->applyRecordKeys($record, $data, $current);
 		$keysChanged = $keys !== $current && !$this->getIsSchemaless($tableInfo);
 		$values = $this->getModifiedValues($record, $keysChanged ? $values : $data);
+		$versionColumn = $this->getVersionColumn($record, $tableInfo);
+		if ($versionColumn !== null) {
+			// The gateway writes the version; a value the application assigned is not a change.
+			unset($values[$versionColumn]);
+		}
 		if (count($values) === 0) {
 			return true;
 		}
-		if ($keysChanged) {
-			// The key columns are both written and matched, so the condition binds by position.
-			$conditions = [];
-			foreach ($keys as $name => $value) {
-				$conditions[] = $tableInfo->getColumn($name)->getColumnName() . ' = ?';
+		if ($versionColumn !== null) {
+			$version = $this->getLoadedVersion($record, $versionColumn);
+			$values[$versionColumn] = (int) $version + 1;
+			$result = $command->update($values, $this->createRowCriteria($tableInfo, $keys, $versionColumn, $version));
+			if (!$result) {
+				throw new TActiveRecordStaleException('ar_record_stale', $record::class, $version ?? 'NULL');
 			}
-			$result = $command->update($values, new TSqlCriteria(implode(' AND ', $conditions), array_values($keys)));
+			$record->setColumnValue($versionColumn, $values[$versionColumn]);
+		} elseif ($keysChanged) {
+			// The key columns are both written and matched, so the condition binds by position.
+			$result = $command->update($values, $this->createRowCriteria($tableInfo, $keys));
 		} else {
 			$result = $command->updateByPk($values, $current);
 		}
@@ -876,7 +895,89 @@ class TActiveRecordGateway extends \Prado\TComponent
 		if ($loaded !== null && array_keys($loaded) === array_keys($primary)) {
 			$primary = $loaded;
 		}
-		return $this->getCommand($record)->deleteByPk($primary);
+		$command = $this->getCommand($record);
+		$tableInfo = $command->getTableInfo();
+		if (($versionColumn = $this->getVersionColumn($record, $tableInfo)) === null) {
+			return $command->deleteByPk($primary);
+		}
+		$version = $this->getLoadedVersion($record, $versionColumn);
+		$result = $command->delete($this->createRowCriteria($tableInfo, $primary, $versionColumn, $version));
+		if (!$result) {
+			throw new TActiveRecordStaleException('ar_record_stale', $record::class, $version ?? 'NULL');
+		}
+		return $result;
+	}
+
+	/**
+	 * Returns the table column of the record's version property
+	 * ({@see \Prado\Data\ActiveRecord\Attributes\TRecordVersion}).
+	 * @param TActiveRecord $record the record.
+	 * @param \Prado\Data\Common\IDataTableInfo $tableInfo the metadata of its table.
+	 * @return ?string the column name; null when the class has no version property, the
+	 *   table has no column for it, or the table is schemaless.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getVersionColumn(TActiveRecord $record, $tableInfo): ?string
+	{
+		$definition = $record::getRecordDefinition();
+		if (($property = $definition->getVersionProperty()) === null || $this->getIsSchemaless($tableInfo)) {
+			return null;
+		}
+		$mapping = $definition->getColumnMapping();
+		foreach ($tableInfo->getColumns() as $name => $column) {
+			if (($mapping[strtolower((string) $name)] ?? $name) === $property) {
+				return (string) $name;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Returns the version the record read from its row: the value in its snapshot, or
+	 * the current value of a record without a snapshot.
+	 * @param TActiveRecord $record the record.
+	 * @param string $versionColumn the version column name.
+	 * @return mixed the version, or null when the row has none.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getLoadedVersion(TActiveRecord $record, string $versionColumn)
+	{
+		$property = $record::getRecordDefinition()->getVersionProperty();
+		$snapshot = $record->getRecordSnapshot();
+		if ($snapshot !== null && array_key_exists($property, $snapshot)) {
+			return $snapshot[$property];
+		}
+		return $record->getColumnValue($versionColumn);
+	}
+
+	/**
+	 * Builds the criteria that selects one row by its key values and, for a record with
+	 * optimistic locking, by its version. The parameters bind by position, so a column
+	 * can be both written and matched.
+	 * @param \Prado\Data\Common\IDataTableInfo $tableInfo the table metadata.
+	 * @param array $keys primary key column name => value.
+	 * @param ?string $versionColumn the version column name, or null for no version condition.
+	 * @param mixed $version the version to match; null matches a row without a version.
+	 * @return TSqlCriteria the row selection.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function createRowCriteria($tableInfo, array $keys, ?string $versionColumn = null, $version = null): TSqlCriteria
+	{
+		$conditions = [];
+		foreach ($keys as $name => $value) {
+			$conditions[] = $tableInfo->getColumn($name)->getColumnName() . ' = ?';
+		}
+		$parameters = array_values($keys);
+		if ($versionColumn !== null) {
+			$column = $tableInfo->getColumn($versionColumn)->getColumnName();
+			if ($version === null) {
+				$conditions[] = $column . ' IS NULL';
+			} else {
+				$conditions[] = $column . ' = ?';
+				$parameters[] = $version;
+			}
+		}
+		return new TSqlCriteria(implode(' AND ', $conditions), $parameters);
 	}
 
 	protected function getPrimaryKeyValues(TActiveRecord $record)

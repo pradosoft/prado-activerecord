@@ -10,6 +10,8 @@
 	"TDateTimeCast": "Prado\\Data\\ActiveRecord\\Casts\\TDateTimeCast",
 	"TEnumCast": "Prado\\Data\\ActiveRecord\\Casts\\TEnumCast",
 	"TJsonCast": "Prado\\Data\\ActiveRecord\\Casts\\TJsonCast",
+	"TActiveRecordStaleException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordStaleException",
+	"TRecordVersion": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordVersion",
 	"TActiveRecordConfigurationException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordConfigurationException",
 	"TActiveRecordException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordException",
 	"TActiveRecordBelongsTo": "Prado\\Data\\ActiveRecord\\Relations\\TActiveRecordBelongsTo",
