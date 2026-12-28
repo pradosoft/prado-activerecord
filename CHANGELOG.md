@@ -16,6 +16,7 @@ The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosof
 
 ### Changed
 
+- `prado-cli activerecord/generate` and `generate-all` write to the directory of a path alias that the application declares, as well as to the application directory. A project can keep its record classes next to the application directory (#3). The aliases of the framework and the vendor directory are refused.
 - The package requires PRADO 4.4 (`"pradosoft/prado": "^4.4@dev"` until 4.4 is tagged) and therefore PHP 8.2. Version 1.0.0 remains the release for PRADO 4.3.3 and PHP 8.1.
 - `TActiveRecord` implements `Prado\Web\UI\IViewDataModel`. `getViewData()` and `setViewData()` were matched by name so that a record also ran on PRADO 4.3.
 - Column names match record properties without regard to case. Firebird, Oracle, and DB2 return upper case column names, which now fill lower case properties without `$COLUMN_MAPPING` entries. `$COLUMN_MAPPING` keys also match without regard to case and take precedence.

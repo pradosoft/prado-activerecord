@@ -206,7 +206,7 @@ prado-cli activerecord/generate users Application.database.UserRecord
 prado-cli activerecord/generate-all Application.database soap overwrite "" Record
 ```
 
-`<output>` is a PRADO dot namespace that must resolve inside the application directory. `TActiveRecordConfig::init()` registers the action with the shell application; without the module the action is absent from `prado-cli help`. See [docs/cli.md](docs/cli.md).
+`<output>` is a PRADO dot namespace that must resolve inside the application directory or the directory of a path alias the application declares. `TActiveRecordConfig::init()` registers the action with the shell application; without the module the action is absent from `prado-cli help`. See [docs/cli.md](docs/cli.md).
 
 ## Development
 
