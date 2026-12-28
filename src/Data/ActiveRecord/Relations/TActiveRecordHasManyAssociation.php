@@ -545,7 +545,8 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		if (($where = $criteria->getCondition()) === null) {
 			$where = '1=1';
 		}
-		$sql = "SELECT {$fkTable}.*, {$srcColumns} FROM {$fkTable} {$innerJoin} WHERE {$where}";
+		$fkColumns = $this->getForeignColumns();
+		$sql = "SELECT {$fkColumns}, {$srcColumns} FROM {$fkTable} {$innerJoin} WHERE {$where}";
 
 		$parameters = $criteria->getParameters()->toArray();
 		$ordering = $criteria->getOrdersBy();
@@ -562,6 +563,26 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	 * @param array $sourceKeys source table column names.
 	 * @return string comma separated source column names.
 	 */
+	/**
+	 * Returns the select list of the foreign table: the columns the foreign record
+	 * class declares, each with its table name, or every column when it declares none.
+	 * @return string the columns, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getForeignColumns(): string
+	{
+		$table = $this->getForeignTable();
+		$tableName = $table->getTableFullName();
+		$finder = $this->getContext()->getForeignRecordFinder();
+		$columns = [];
+		foreach ($table->getColumns() as $name => $column) {
+			if ($finder->hasRecordColumn($name)) {
+				$columns[] = $tableName . '.' . $column->getColumnName();
+			}
+		}
+		return count($columns) > 0 ? implode(', ', $columns) : $tableName . '.*';
+	}
+
 	protected function getSourceColumns($sourceKeys)
 	{
 		$columns = [];

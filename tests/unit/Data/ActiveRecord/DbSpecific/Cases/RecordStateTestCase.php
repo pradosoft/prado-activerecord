@@ -28,6 +28,24 @@ abstract class RecordStateTestCase extends ActiveRecordDbTestCase
 		SimpleUser::finder()->deleteByPk($names);
 	}
 
+	public function test_delete_all_needs_a_condition()
+	{
+		$this->insertUsers('state_guard');
+		try {
+			$count = SimpleUser::finder()->count();
+			try {
+				SimpleUser::finder()->deleteAll();
+				$this->fail('deleteAll() without a condition deletes no record');
+			} catch (TActiveRecordException $e) {
+				$this->assertStringContainsString('needs a condition', $e->getMessage());
+			}
+			$this->assertEquals($count, SimpleUser::finder()->count());
+			$this->assertEquals(1, SimpleUser::finder()->deleteAll('username = ?', 'state_guard'));
+		} finally {
+			$this->removeUsers('state_guard');
+		}
+	}
+
 	public function test_delete_all_by_pks_takes_arguments_or_array()
 	{
 		$this->insertUsers('state_a', 'state_b', 'state_c');

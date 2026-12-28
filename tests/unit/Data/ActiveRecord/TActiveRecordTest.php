@@ -385,12 +385,58 @@ class TActiveRecordTest extends \PHPUnit\Framework\TestCase
 		$this->assertNull(PradoUnit::getProp($record, '_connection'));
 	}
 
-	public function testWith_unknownRelation_returnsNull()
+	public function testWith_unknownRelation_returnsNullWhenManagerSaysNull()
 	{
+		$this->_manager->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Null);
 		$record = new LifecycleItemRecord();
 		$this->assertNull($record->withMissing());
 		$this->assertNull($record->with_Missing());
 		$this->assertNull($record->with());
+	}
+
+	public static function unknownRelationMethods(): array
+	{
+		return [['withMissing', 'Missing'], ['with_Missing', 'Missing'], ['with', '']];
+	}
+
+	/** @dataProvider unknownRelationMethods */
+	public function testWith_unknownRelation_throwsByDefault(string $method, string $relation)
+	{
+		$this->_manager->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Exception);
+		$this->expectException(TActiveRecordException::class);
+		$this->expectExceptionMessage("has no relation '" . $relation . "' for method '" . $method . "'");
+		(new LifecycleItemRecord())->$method();
+	}
+
+	public function testDeleteAll_withoutAConditionThrows()
+	{
+		$manager = new TActiveRecordManager();
+		$manager->setGatewayClass(LifecycleRecordingGateway::class);
+		TActiveRecordManager::getInstance($manager);
+		$record = new LifecycleItemRecord();
+
+		foreach ([[], [null], [''], ['  '], [new \Prado\Data\ActiveRecord\TActiveRecordCriteria()]] as $arguments) {
+			try {
+				$record->deleteAll(...$arguments);
+				$this->fail('deleteAll() without a condition reaches the gateway');
+			} catch (TActiveRecordException $e) {
+				$this->assertStringContainsString('deleteAll() needs a condition', $e->getMessage());
+			}
+		}
+		$this->assertSame([], $manager->getRecordGateway()->calls);
+	}
+
+	public function testDeleteAllRecords_passesACriteriaWithoutCondition()
+	{
+		$manager = new TActiveRecordManager();
+		$manager->setGatewayClass(LifecycleRecordingGateway::class);
+		TActiveRecordManager::getInstance($manager);
+
+		$this->assertSame(0, (new LifecycleItemRecord())->deleteAllRecords());
+
+		$calls = $manager->getRecordGateway()->calls;
+		$this->assertSame(['deleteRecordsByCriteria'], array_column($calls, 0));
+		$this->assertNull($calls[0][1]->getCondition());
 	}
 
 	public function testFetchResultsFor_unknownRelation_returnsFalse()
@@ -405,7 +451,7 @@ class TActiveRecordTest extends \PHPUnit\Framework\TestCase
 		$this->assertNull($record->fxAnything());
 	}
 
-	public function testCall_invalidFinder_returnsNullByDefault()
+	public function testCall_invalidFinder_returnsNullWhenManagerSaysNull()
 	{
 		$this->_manager->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Null);
 		$record = new LifecycleItemRecord();

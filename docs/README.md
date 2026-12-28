@@ -41,7 +41,8 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | `upsert($updateData = null, $conflictColumns = null)` | Last insert id or `true` when the row is inserted or updated, `false` otherwise |
 | `delete()` | `true` when the row is deleted, `false` otherwise |
 | `deleteByPk($keys)`, `deleteAllByPks($keys)` | `int` number of rows deleted |
-| `deleteAll($criteria = null, ...$params)` | `int` number of rows deleted |
+| `deleteAll($criteria, ...$params)` | `int` number of rows deleted; a condition is required |
+| `deleteAllRecords()` | `int` number of rows deleted; every row of the table |
 | `deleteBy<Columns>(...)`, `deleteAllBy<Columns>(...)` | `int` number of rows deleted (dynamic finder) |
 | `copyFrom($data)` | Nothing; copies an array or object into the record |
 | `toArray()`, `toJSON()` | Column values as an array, or as a JSON string |

@@ -751,15 +751,32 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 	/**
 	 * Delete multiple records using a criteria.
+	 * The criteria needs a condition. A call without one, which would delete every row
+	 * of the table, throws; {@see deleteAllRecords()} deletes every row.
+	 * A criteria that is not a {@see TSqlCriteria}, such as a document store's, is not checked.
 	 * @param string|TActiveRecordCriteria $criteria SQL condition or criteria object.
 	 * @param mixed $parameters parameter values.
+	 * @throws TActiveRecordException when the SQL condition is empty.
 	 * @return int number of records deleted.
 	 */
 	public function deleteAll($criteria = null, $parameters = [])
 	{
 		$args = func_num_args() > 1 ? array_slice(func_get_args(), 1) : null;
 		$criteria = $this->getRecordCriteria($criteria, $parameters, $args);
+		if ($criteria instanceof TSqlCriteria && trim((string) $criteria->getCondition()) === '') {
+			throw new TActiveRecordException('ar_delete_all_unconditional', $this::class);
+		}
 		return $this->getRecordGateway()->deleteRecordsByCriteria($this, $criteria);
+	}
+
+	/**
+	 * Deletes every row of the record's table. No OnDelete event is raised.
+	 * @return int number of records deleted.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function deleteAllRecords()
+	{
+		return $this->getRecordGateway()->deleteRecordsByCriteria($this, new TActiveRecordCriteria());
 	}
 
 	/**
@@ -1096,7 +1113,11 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$delete = false;
 		if (strncasecmp($method, 'with', 4) === 0) {
 			$property = ($method[4] ?? '') === '_' ? substr($method, 5) : substr($method, 4);
-			return $this->getRelationHandler($property, $args);
+			$handler = $this->getRelationHandler($property, $args);
+			if ($handler === null && $this->getInvalidFinderResult() == TActiveRecordInvalidFinderResult::Exception) {
+				throw new TActiveRecordException('ar_invalid_relation_method', $property, $this::class, $method);
+			}
+			return $handler;
 		} elseif ($findOne = strncasecmp($method, 'findby', 6) === 0) {
 			$condition = ($method[6] ?? '') === '_' ? substr($method, 7) : substr($method, 6);
 		} elseif (strncasecmp($method, 'findallby', 9) === 0) {
@@ -1124,7 +1145,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * @return string|TActiveRecordInvalidFinderResult Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Null Null}'.
+	 * @return string|TActiveRecordInvalidFinderResult Defaults to the manager's setting, which is
+	 *   '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Exception Exception}' unless configured.
 	 * @see TActiveRecordManager::getInvalidFinderResult
 	 * @since 3.1.5
 	 */

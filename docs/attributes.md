@@ -136,6 +136,33 @@ final class TCsvCast implements IRecordCast
 }
 ```
 
+## Select List
+
+A finder selects the table columns that the record class declares, by name and in table order. It does not select `*`.
+
+```php
+#[TRecordTable('users')]
+class UserNameRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public ?string $username = null;
+}
+
+UserNameRecord::finder()->findAll();   // SELECT "id", "username" FROM "users"
+```
+
+| Finder | Select list |
+|---|---|
+| `find()`, `findAll()`, `findByPk()`, `findAllByPks()`, dynamic finders | the declared columns |
+| relation queries, the `MANY_TO_MANY` join included | the declared columns of the related class |
+| a criteria with its own `Select` | that list |
+| `findBySql()`, `findAllBySql()` | the SQL as written; an undeclared result column is ignored |
+| a schemaless table, or a criteria that is not a `TSqlCriteria` | every field |
+
+- A record class can declare a subset of a table. A column it leaves out is not read, and `save()` does not write it.
+- A column that is added to the table reaches no record class that has no property for it. This holds while cached table metadata is older than the table, so the column can be added before the class is deployed.
+- The related class of a `HAS_MANY` or `HAS_ONE` relation declares its foreign key column, and the related class of a `BELONGS_TO` relation declares its primary key. The relation matches records by these values.
+
 ## Change Tracking
 
 A record keeps the database values of its column properties from the last read or write. `save()` updates the columns that differ.

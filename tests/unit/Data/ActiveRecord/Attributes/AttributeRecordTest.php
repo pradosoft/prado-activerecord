@@ -10,6 +10,7 @@ use Prado\Data\ActiveRecord\Attributes\TManyToMany;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\TActiveRecord;
+use Prado\Data\ActiveRecord\TActiveRecordCriteria;
 use Prado\Data\ActiveRecord\TActiveRecordDefinition;
 use Prado\Data\ActiveRecord\TActiveRecordManager;
 use Prado\Data\TDbConnection;
@@ -146,6 +147,33 @@ class AttrMixedTeam extends AttrRecord
 
 	#[THasMany(AttrPlayer::class, 'team_id')]
 	public array $players;
+}
+
+/** Declares three of the four attr_player columns. */
+#[TRecordTable('attr_player')]
+class AttrNarrowPlayer extends AttrRecord
+{
+	public ?int $id = null;
+	public ?string $name = null;
+	public ?int $team_id = null;
+}
+
+#[TRecordTable('attr_team')]
+class AttrNarrowTeam extends AttrRecord
+{
+	public ?int $id = null;
+
+	#[THasMany(AttrNarrowPlayer::class, 'team_id')]
+	public array $players = [];
+}
+
+#[TRecordTable('attr_skill')]
+class AttrNarrowSkill extends AttrRecord
+{
+	public ?int $id = null;
+
+	#[TManyToMany(AttrNarrowPlayer::class, 'attr_player_skill')]
+	public array $players = [];
 }
 
 #[TRecordTable('')]
@@ -310,6 +338,56 @@ class AttributeRecordTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(['player_id' => null, 'bio' => null], $profile->getRecordColumnValues());
 		$profile->setViewData(['player_id' => 4, 'bio' => 'new']);
 		$this->assertSame(4, $profile->player_id);
+	}
+
+	// ----- select list -----
+
+	public function testFinders_selectTheDeclaredColumns()
+	{
+		$finder = AttrNarrowPlayer::finder();
+
+		$this->assertSame('ann', $finder->findByPk(1)->name);
+		$finder->find('id = ?', 2);
+		$finder->findAll();
+		$finder->findAllByPks(1, 2);
+		$finder->findByName('cat');
+
+		$this->assertCount(5, $this->sql);
+		foreach ($this->sql as $sql) {
+			$this->assertStringStartsWith('SELECT "id", "team_id", "name" FROM "attr_player"', $sql);
+		}
+	}
+
+	public function testFinders_keepTheSelectListOfACriteria()
+	{
+		$criteria = new TActiveRecordCriteria('id = ?', [1]);
+		$criteria->setSelect(['name' => null]);
+		$player = AttrNarrowPlayer::finder()->find($criteria);
+
+		$this->assertSame('ann', $player->name);
+		$this->assertNull($player->id);
+		$this->assertStringStartsWith('SELECT "name" FROM', $this->sql[0]);
+	}
+
+	public function testFinders_readAColumnAddedAfterTheMetadataWasCached()
+	{
+		$this->assertSame('reds', AttrTeam::finder()->findByPk(1)->name);
+		AttrRecord::connection()->getPdoInstance()->exec('ALTER TABLE attr_team ADD COLUMN added_later varchar(10)');
+
+		$this->assertSame('blues', AttrTeam::finder()->findByPk(2)->name);
+		$this->assertCount(2, AttrTeam::finder()->findAll());
+	}
+
+	public function testRelations_selectTheDeclaredColumns()
+	{
+		$team = AttrNarrowTeam::finder()->withPlayers()->findByPk(1);
+		$this->assertCount(2, $team->players);
+		$this->assertStringStartsWith('SELECT "id", "team_id", "name" FROM "attr_player"', $this->sql[1]);
+
+		$this->sql = [];
+		$skill = AttrNarrowSkill::finder()->withPlayers()->findByPk(2);
+		$this->assertSame(['ann', 'cat'], array_map(fn ($player) => $player->name, $skill->players));
+		$this->assertStringStartsWith('SELECT "attr_player"."id", "attr_player"."team_id", "attr_player"."name", "attr_player_skill"."skill_id" FROM "attr_player"', $this->sql[1]);
 	}
 
 	// ----- relations -----

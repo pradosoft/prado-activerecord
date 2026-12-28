@@ -50,12 +50,13 @@ class TActiveRecordManager extends \Prado\TComponent
 	private $_cache;
 
 	/**
-	 * Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Null Null}'
+	 * Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Exception Exception}'
+	 * since 2.0.0 of prado-activerecord; version 1 defaulted to 'Null'.
 	 *
 	 * @var string|TActiveRecordInvalidFinderResult
 	 * @since 3.1.5
 	 */
-	private $_invalidFinderResult = TActiveRecordInvalidFinderResult::Null;
+	private $_invalidFinderResult = TActiveRecordInvalidFinderResult::Exception;
 
 	/**
 	 * @return ICache application cache.
@@ -142,7 +143,7 @@ class TActiveRecordManager extends \Prado\TComponent
 	}
 
 	/**
-	 * @return string|TActiveRecordInvalidFinderResult Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Null Null}'.
+	 * @return string|TActiveRecordInvalidFinderResult Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Exception Exception}'.
 	 * @since 3.1.5
 	 * @see setInvalidFinderResult
 	 */

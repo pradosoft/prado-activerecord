@@ -52,6 +52,22 @@ In the framework, `TShellApplication::installShellActions()` registered `TActive
 
 The visible result is the same: `prado-cli activerecord/generate` is available whenever a `TActiveRecordConfig` module is configured. Code that called `TShellApplication::hasActiveRecordConfig()` to decide whether to register the action no longer needs to.
 
+## Upgrading record classes from 1.x to 2.0
+
+A version 1 record class runs on 2.0. These behaviors differ:
+
+| Area | 1.x | 2.0 | To keep the 1.x behavior |
+|---|---|---|---|
+| Unknown method on a record, such as `$record->sav()` | returns `null` | throws `TActiveRecordException` (`ar_invalid_finder_method`) | `InvalidFinderResult="Null"` on `TActiveRecordConfig` |
+| `with<Property>()` that names no relation | returns `null` | throws `TActiveRecordException` (`ar_invalid_relation_method`) | the same setting |
+| `deleteAll()` without a condition | deletes every row | throws `TActiveRecordException` (`ar_delete_all_unconditional`) | call `deleteAllRecords()` |
+| `save()` of a loaded record | writes every column | writes the modified columns; no statement when none differs | `setRecordSnapshot(null)` before `save()` |
+| Finder queries | `SELECT *` | select the declared columns by name | set `Select` on a criteria |
+| A table column the class does not declare | every finder throws | the column is not read and not written | declare the property |
+| `with<Property>()` and a condition declared on the relation | condition ignored | condition applied | pass a criteria to `with<Property>()` |
+
+New in 2.0 and optional: [mapping attributes, typed properties, casts, and change tracking](attributes.md).
+
 ## Verifying the move
 
 After installing the package:

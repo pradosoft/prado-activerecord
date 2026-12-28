@@ -98,17 +98,17 @@ class TActiveRecordConfigTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(TActiveRecordConfig::DEFAULT_MANAGER_CLASS, $config->getManagerClass());
 		$this->assertSame(TActiveRecordConfig::DEFAULT_GATEWAY_CLASS, $config->getGatewayClass());
 		$this->assertFalse($config->getEnableCache());
-		$this->assertSame(TActiveRecordInvalidFinderResult::Null, $config->getInvalidFinderResult());
+		$this->assertSame(TActiveRecordInvalidFinderResult::Exception, $config->getInvalidFinderResult());
 
 		$config->setManagerClass(ConfigTestManager::class);
 		$config->setGatewayClass(ConfigTestGateway::class);
 		$config->setEnableCache('true');
-		$config->setInvalidFinderResult('Exception');
+		$config->setInvalidFinderResult('Null');
 
 		$this->assertSame(ConfigTestManager::class, $config->getManagerClass());
 		$this->assertSame(ConfigTestGateway::class, $config->getGatewayClass());
 		$this->assertTrue($config->getEnableCache());
-		$this->assertSame(TActiveRecordInvalidFinderResult::Exception, $config->getInvalidFinderResult());
+		$this->assertSame(TActiveRecordInvalidFinderResult::Null, $config->getInvalidFinderResult());
 	}
 
 	public function testSetInvalidFinderResult_rejectsUnknownValue()

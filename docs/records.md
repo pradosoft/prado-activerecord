@@ -292,12 +292,14 @@ A subclass that leaves out more properties overrides `_getZappableSleepProps(&$e
 
 ## InvalidFinderResult
 
-`TActiveRecord::__call()` handles the dynamic prefixes `with`, `findBy`, `findAllBy`, `deleteBy`, and `deleteAllBy`, and passes `dy` and `fx` names to `TComponent`. Any other method name is an invalid finder. The `InvalidFinderResult` setting decides the outcome.
+`TActiveRecord::__call()` handles the dynamic prefixes `with`, `findBy`, `findAllBy`, `deleteBy`, and `deleteAllBy`, and passes `dy` and `fx` names to `TComponent`. Any other method name is an invalid finder, and so is a `with<Property>()` call that names no relation. The `InvalidFinderResult` setting decides the outcome.
 
-| `TActiveRecordInvalidFinderResult` | Result of `$finder->noSuchMethod()` |
-|---|---|
-| `Null` (default) | returns `null` |
-| `Exception` | throws `TActiveRecordException` `ar_invalid_finder_method` |
+| `TActiveRecordInvalidFinderResult` | `$finder->noSuchMethod()` | `$finder->withNoSuchRelation()` |
+|---|---|---|
+| `Exception` (default) | throws `TActiveRecordException` `ar_invalid_finder_method` | throws `TActiveRecordException` `ar_invalid_relation_method` |
+| `Null` (default of version 1) | returns `null` | returns `null` |
+
+A mistyped method name, such as `$record->sav()`, therefore throws. Set `InvalidFinderResult="Null"` on `TActiveRecordConfig` for an application that relies on `null`.
 
 The setting is read in this order:
 
@@ -305,7 +307,7 @@ The setting is read in this order:
 2. `TActiveRecordManager::getInvalidFinderResult()`, set by the `InvalidFinderResult` attribute of `TActiveRecordConfig`.
 
 ```php
-UserRecord::finder()->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Exception);
+UserRecord::finder()->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Null);
 UserRecord::finder()->setInvalidFinderResult(null); // back to the manager setting
 ```
 

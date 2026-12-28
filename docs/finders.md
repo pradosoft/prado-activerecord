@@ -99,12 +99,20 @@ $finder->deleteAllByPks(['guest', 'temp']);
 DepSections::finder()->deleteByPk([[3, 7], [3, 8]]);   // composite keys
 ```
 
-### `deleteAll($criteria = null, ...$params)`
+### `deleteAll($criteria, ...$params)`
 
-Deletes every row that matches and returns the row count. Without a condition it deletes every row of the table.
+Deletes every row that matches and returns the row count. A call without a condition throws `TActiveRecordException` (`ar_delete_all_unconditional`); version 1 deleted every row of the table. A criteria that is not a `TSqlCriteria`, such as a document store's, is not checked.
 
 ```php
 $deleted = $finder->deleteAll('active = ? AND email IS NULL', 0);
+```
+
+### `deleteAllRecords()`
+
+Deletes every row of the table and returns the row count. No `OnDelete` event is raised.
+
+```php
+$deleted = $finder->deleteAllRecords();
 ```
 
 ---
@@ -159,7 +167,8 @@ $finder->deleteByUsername('guest');
 | Fewer arguments than columns | `TDbException` `dbtablegateway_mismatch_args_exception` |
 | More arguments than columns | the driver rejects the extra bindings with `TDbException` |
 | No part of the name matches a column | `TDbException` `dbtablegateway_mismatch_column_name` |
-| Name has none of the prefixes | `null`, or `TActiveRecordException` when `InvalidFinderResult` is `Exception` (see [Record Classes](records.md#invalidfinderresult)) |
+| Name has none of the prefixes | `TActiveRecordException` `ar_invalid_finder_method`, or `null` when `InvalidFinderResult` is `Null` (see [Record Classes](records.md#invalidfinderresult)) |
+| `with<Property>()` names no relation | `TActiveRecordException` `ar_invalid_relation_method`, or `null` when `InvalidFinderResult` is `Null` |
 
 Names starting with `dy` or `fx` are PRADO dynamic and global events and are passed to `TComponent`.
 

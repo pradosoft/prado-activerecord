@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.0.0] - Unreleased
 
-Version 2.0 is developed on the `v2` branch (#14). A record class written for version 1 runs unchanged unless an entry under Changed says otherwise.
+Version 2.0 is developed on the `v2` branch (#14). A record class written for version 1 runs unchanged unless an entry under Changed says otherwise. [Upgrading record classes from 1.x to 2.0](docs/migration.md#upgrading-record-classes-from-1x-to-20) lists the differences.
 
 ### Added
 
@@ -19,6 +19,9 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 ### Changed
 
 - `save()` of a record that a finder read, or that `save()` wrote before, updates the columns that differ from that row and runs no statement when none differs. It wrote every column, so a save restored the values another writer had changed since the read, and wrote `NULL` over the database default of a column the insert had left out. `OnUpdate` is raised as before. A record without a snapshot writes every column: after `insertOrIgnore()` or `upsert()`, when built by `createRecord()` alone, or after `setRecordSnapshot(null)`. `TActiveRecordGateway::update()` returns `true` when it writes nothing.
+- A finder selects the table columns the record class declares, by name; it selected `*`. `find()`, `findAll()`, `findByPk()`, `findAllByPks()`, the dynamic finders, and the relation queries, the `MANY_TO_MANY` join included, are covered. A criteria that sets its own `Select` keeps it, and `findBySql()` runs its SQL as written. A record class can declare a subset of a table, and a column added to the table reaches no class without a property for it, also while cached metadata is older than the table (`TActiveRecordGateway::getSelectColumns()`).
+- `InvalidFinderResult` defaults to `Exception` on `TActiveRecordManager` and `TActiveRecordConfig`. A method name with none of the finder prefixes, such as a mistyped `$record->sav()`, throws `TActiveRecordException` (`ar_invalid_finder_method`); it returned `null`. A `with<Property>()` call that names no relation throws `ar_invalid_relation_method`. `InvalidFinderResult="Null"` restores both results.
+- `deleteAll()` needs a condition. A call without one throws `TActiveRecordException` (`ar_delete_all_unconditional`); it deleted every row of the table. The new `deleteAllRecords()` deletes every row. A criteria that is not a `TSqlCriteria` is not checked.
 - `with<Property>()` without arguments uses the condition and parameters the relation declares. It built an empty criteria, so a condition in `$RELATIONS` applied to a lazy read and not to `with<Property>()`. A criteria argument replaces the declared condition, as before.
 
 ## [Unreleased]

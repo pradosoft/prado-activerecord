@@ -74,9 +74,9 @@ class TActiveRecordManagerTest extends \PHPUnit\Framework\TestCase
 	public function testInvalidFinderResult()
 	{
 		$manager = new TActiveRecordManager();
-		$this->assertSame(TActiveRecordInvalidFinderResult::Null, $manager->getInvalidFinderResult());
-		$manager->setInvalidFinderResult('exception');
 		$this->assertSame(TActiveRecordInvalidFinderResult::Exception, $manager->getInvalidFinderResult());
+		$manager->setInvalidFinderResult('null');
+		$this->assertSame(TActiveRecordInvalidFinderResult::Null, $manager->getInvalidFinderResult());
 		$this->expectException(TInvalidDataValueException::class);
 		$manager->setInvalidFinderResult('Quiet');
 	}

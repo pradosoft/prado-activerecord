@@ -121,12 +121,13 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 	private $_enableCache = false;
 
 	/**
-	 * Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Null Null}'
+	 * Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Exception Exception}'
+	 * since 2.0.0 of prado-activerecord; version 1 defaulted to 'Null'.
 	 *
 	 * @var string|TActiveRecordInvalidFinderResult
 	 * @since 3.1.5
 	 */
-	private $_invalidFinderResult = TActiveRecordInvalidFinderResult::Null;
+	private $_invalidFinderResult = TActiveRecordInvalidFinderResult::Exception;
 
 	/**
 	 * Initialize the active record manager.
@@ -238,7 +239,7 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 	}
 
 	/**
-	 * @return TActiveRecordInvalidFinderResult Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Null Null}'.
+	 * @return TActiveRecordInvalidFinderResult Defaults to '{@see \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::Exception Exception}'.
 	 * @see setInvalidFinderResult
 	 * @since 3.1.5
 	 */

@@ -13,6 +13,7 @@ namespace Prado\Data\ActiveRecord;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
 use Prado\Data\Common\IDataSchemalessTableInfo;
+use Prado\Data\Common\IDataCriteriaBuilder;
 use Prado\Data\Common\IDataMetaData;
 use Prado\Data\Common\TDbTableColumn;
 use Prado\Data\Common\TDbTableInfo;
@@ -301,7 +302,17 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public function findRecordByPK(TActiveRecord $record, $keys)
 	{
 		$command = $this->getCommand($record);
-		return $command->findByPk($keys);
+		$builder = $command->getBuilder();
+		$select = $this->getSelectColumns($record, $command->getTableInfo());
+		if ($keys === null || $select === null || !$builder instanceof IDataCriteriaBuilder) {
+			return $command->findByPk($keys);
+		}
+		$criteria = $builder->createPrimaryKeyCriteria($keys);
+		if (!$criteria instanceof TSqlCriteria) {
+			return $command->findByPk($keys);
+		}
+		$criteria->setSelect($select);
+		return $command->find($criteria);
 	}
 
 	/**
@@ -312,7 +323,84 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function findRecordsByPks(TActiveRecord $record, $keys)
 	{
-		return $this->getCommand($record)->findAllByPk($keys);
+		$command = $this->getCommand($record);
+		$builder = $command->getBuilder();
+		$tableInfo = $command->getTableInfo();
+		$select = $this->getSelectColumns($record, $tableInfo);
+		$primary = $tableInfo->getPrimaryKeys();
+		$keys = (array) $keys;
+		// The command reports a missing key, no values, and a composite key of the wrong size.
+		$isComposite = count($primary) > 1;
+		$isList = !$isComposite || (isset($keys[0]) && is_array($keys[0]));
+		$isValid = count($primary) > 0 && count($keys) > 0
+			&& (!$isComposite || count($isList ? $keys[0] : $keys) === count($primary));
+		if ($select === null || !$isValid || !$builder instanceof IDataCriteriaBuilder) {
+			return $command->findAllByPk($keys);
+		}
+		$criteria = $builder->createIndexCriteria($primary, $isList ? $keys : [$keys]);
+		if (!$criteria instanceof TSqlCriteria) {
+			return $command->findAllByPk($keys);
+		}
+		$criteria->setSelect($select);
+		return $command->findAll($criteria);
+	}
+
+	/**
+	 * Returns the select list of a finder query: the table columns that the record
+	 * class declares ({@see TActiveRecord::hasRecordColumn()}), in table order.
+	 * A finder names its columns, so a column that is added to the table reaches no
+	 * record class that has no property for it, also while cached table metadata is
+	 * older than the table.
+	 *
+	 * | Table | Select list |
+	 * |---|---|
+	 * | schemaless, or without column metadata | null; the store returns every field |
+	 * | the class declares none of the columns | null; the query selects `*` |
+	 * | any other | the declared columns |
+	 * @param TActiveRecord $record the finder.
+	 * @param \Prado\Data\Common\IDataTableInfo $tableInfo the metadata of its table.
+	 * @return ?array column name => null, the form `TSqlCriteria::setSelect()` reads as a
+	 *   list of columns; null to select every column.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getSelectColumns(TActiveRecord $record, $tableInfo): ?array
+	{
+		if ($this->getIsSchemaless($tableInfo)) {
+			return null;
+		}
+		$select = [];
+		foreach ($tableInfo->getColumns() as $name => $column) {
+			if ($record->hasRecordColumn($name)) {
+				$select[$name] = null;
+			}
+		}
+		return count($select) > 0 ? $select : null;
+	}
+
+	/**
+	 * Sets the select list of a criteria to the columns the record class declares.
+	 * A criteria that states its own select list keeps it, and a criteria that is
+	 * not a {@see TSqlCriteria} is unchanged.
+	 * @param TActiveRecord $record the finder.
+	 * @param mixed $criteria the search criteria, or null.
+	 * @return mixed the criteria; a new {@see TSqlCriteria} with the select list for null.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function applySelectColumns(TActiveRecord $record, $criteria)
+	{
+		if ($criteria !== null && !$criteria instanceof TSqlCriteria) {
+			return $criteria;
+		}
+		if ($criteria !== null && $criteria->getSelect() !== '*') {
+			return $criteria;
+		}
+		$select = $this->getSelectColumns($record, $this->getRecordTableInfo($record));
+		if ($select === null) {
+			return $criteria;
+		}
+		$criteria ??= new TSqlCriteria();
+		$criteria->setSelect($select);
+		return $criteria;
 	}
 
 
@@ -326,6 +414,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function findRecordsByCriteria(TActiveRecord $record, $criteria, $iterator = false)
 	{
+		$criteria = $this->applySelectColumns($record, $criteria);
 		$command = $this->getCommand($record);
 		return $iterator ? $command->findAll($criteria) : $command->find($criteria);
 	}
@@ -363,6 +452,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function findRecordsByIndex(TActiveRecord $record, $criteria, $fields, $values)
 	{
+		$criteria = $this->applySelectColumns($record, $criteria);
 		return $this->getCommand($record)->findAllByIndex($criteria, $fields, $values);
 	}
 

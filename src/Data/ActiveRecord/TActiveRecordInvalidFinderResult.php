@@ -17,8 +17,11 @@ namespace Prado\Data\ActiveRecord;
  * if an invalid {@see \Prado\Data\ActiveRecord\TActiveRecord::__call magic-finder} invoked.
  *
  * The following enumerable values are defined:
- * - Null: return null (default)
- * - Exception: throws a TActiveRecordException
+ * - Null: return null (the default of version 1)
+ * - Exception: throws a TActiveRecordException (default since 2.0.0 of prado-activerecord)
+ *
+ * The setting covers a method name with none of the finder prefixes and a
+ * `with<Property>()` call that names no relation.
  *
  * @author Yves Berkholz <godzilla80@gmx.net>
  * @see TActiveRecordManager::setInvalidFinderResult
