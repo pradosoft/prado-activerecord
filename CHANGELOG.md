@@ -4,6 +4,20 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.0.0] - Unreleased
+
+Version 2.0 is developed on the `v2` branch (#14). A record class written for version 1 runs unchanged unless an entry under Changed says otherwise.
+
+### Added
+
+- Mapping attributes in `Prado\Data\ActiveRecord\Attributes`: `TRecordTable` names the table of a record class, `TRecordColumn` maps a property to a column with another name, and `THasMany`, `THasOne`, `TBelongsTo`, and `TManyToMany` declare a relation on a property. `TActiveRecordDefinition` holds the table, column mapping, and relations a class states, from the attributes and from `TABLE`, `$COLUMN_MAPPING`, and `$RELATIONS`; `TActiveRecord::getRecordDefinition()` returns it. See [Mapping Attributes](docs/attributes.md).
+- Typed column properties. A typed property without a default value reads as `null` in `save()`, `toArray()`, `getViewData()`, and `getRecordColumnValues()` until it is assigned.
+- A relation attribute on a typed property without a default value loads the relation on the first read. PHP calls `__get()` for the property, because the record unsets it when it is constructed and unserialized.
+
+### Changed
+
+- `with<Property>()` without arguments uses the condition and parameters the relation declares. It built an empty criteria, so a condition in `$RELATIONS` applied to a lazy read and not to `with<Property>()`. A criteria argument replaces the declared condition, as before.
+
 ## [Unreleased]
 
 The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosoft/prado#1088), and keep this package's fixes.

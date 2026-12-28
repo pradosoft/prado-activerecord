@@ -69,4 +69,5 @@ The first element of a `$RELATIONS` entry is one of these `TActiveRecord` consta
 
 - [Prado Integration](integration.md): module registration, `TActiveRecordConfig`, connection wiring
 - [Record Classes](records.md): defining a record class
+- [Mapping Attributes](attributes.md): declaring the table, columns, and relations with PHP attributes and typed properties (2.0)
 - [Finders](finders.md): loading, counting, and deleting rows

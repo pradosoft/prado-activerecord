@@ -118,14 +118,21 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
-	 * Gets the table name from the 'TABLE' constant of the active record
-	 * class if defined, then from its 'table()' method, otherwise uses the class
+	 * Gets the table name from the {@see \Prado\Data\ActiveRecord\Attributes\TRecordTable}
+	 * attribute of the active record class or a parent, then from the 'TABLE' constant
+	 * if defined, then from its 'table()' method, otherwise uses the class
 	 * name without its namespace, in lower case, as table name.
 	 * @param TActiveRecord $record active record instance
 	 * @return string table name for the given record class.
 	 */
 	protected function getRecordTableName(TActiveRecord $record)
 	{
+		if (($value = $record::getRecordDefinition()->getTableName()) !== null) {
+			if ($value === '') {
+				throw new TActiveRecordException('ar_invalid_tablename_attribute', $record::class);
+			}
+			return $value;
+		}
 		$class = TComponentReflection::getReflectionClassByType($record::class);
 		if ($class->hasConstant(self::TABLE_CONST)) {
 			$value = $class->getConstant(self::TABLE_CONST);

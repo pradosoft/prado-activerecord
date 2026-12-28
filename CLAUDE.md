@@ -72,6 +72,8 @@ src/
 │   ├── TActiveRecordManager.php      — singleton: connection, cache, gateway, InvalidFinderResult
 │   ├── TActiveRecordGateway.php      — SQL execution over TDataGatewayCommand; table info cache
 │   ├── TActiveRecordCriteria.php     — Condition, Parameters, OrdersBy, Limit, Offset
+│   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
+│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany
 │   ├── TActiveRecordChangeEventParameter.php — OnInsert/OnUpdate/OnDelete parameter (IsValid)
 │   ├── TActiveRecordInvalidFinderResult.php  — enum: Null | Exception
 │   ├── Exceptions/                   — TActiveRecordException, TActiveRecordConfigurationException, messages.txt
@@ -126,7 +128,7 @@ tests/unit/Shell/Actions/TActiveRecordActionTest.php — unit suite: prado-cli f
 - **Namespaces stay as they were in the framework.** `Prado\Data\ActiveRecord\...` and `Prado\Shell\Actions\TActiveRecordAction` are the public API of applications that upgraded from the bundled copy.
 - **`if` statements** always use a block (`{}`), never a single-line body.
 - **Backward compatibility**: all changes must be backward compatible for point releases.
-- **`@since` tag**: use the next release version of this package when adding new methods or classes, written as `@since 1.1.0 of prado-activerecord` so it is not read as a PRADO version. Omit the method tag when it matches the class tag.
+- **`@since` tag**: use the next release version of this package when adding new methods or classes, written as `@since 2.0.0 of prado-activerecord` on the `v2` branch (`1.1.0` on `main`) so it is not read as a PRADO version. Omit the method tag when it matches the class tag.
 - **Uniform Access Principal / Self Encapsulation** required: access own properties via getters/setters, not raw `$this->_prop`.
 - **Error codes** for PRADO exceptions are defined in `src/Data/ActiveRecord/Exceptions/messages.txt` (`ar_*`).
 - **`@author` tags**: only Wei Zhuo, Brad Anderson, and Fabio Bas are listed as extension authors.

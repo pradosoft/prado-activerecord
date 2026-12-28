@@ -241,11 +241,6 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	private static $_columnMapping = [];
 
 	/**
-	 * @var array<string, string[]> per class, the public instance properties in declaration order.
-	 */
-	private static $_propertyNames = [];
-
-	/**
 	 * This static variable defines the relationships.
 	 * The keys are public variable/property names defined in the AR class.
 	 * Each value is an array, e.g. array(self::HAS_MANY, 'PlayerRecord').
@@ -291,6 +286,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$this->setupColumnMapping();
 		$this->setupRelations();
+		$this->setupLazyRelations();
 		parent::__wakeup();
 	}
 
@@ -308,6 +304,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		}
 		$this->setupColumnMapping();
 		$this->setupRelations();
+		$this->setupLazyRelations();
 		if (!empty($data)) { //$data may be an object
 			$this->copyFrom($data);
 		}
@@ -387,22 +384,22 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * @return TActiveRecordDefinition the table, column mapping, and relations this record class states.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public static function getRecordDefinition(): TActiveRecordDefinition
+	{
+		return TActiveRecordDefinition::of(static::class);
+	}
+
+	/**
 	 * @since 3.1.1
 	 */
 	private function setupColumnMapping()
 	{
 		$className = $this::class;
 		if (!isset(self::$_columnMapping[$className])) {
-			// Every public instance property, keyed by its lower case name.
-			$map = [];
-			foreach ($this->getPublicPropertyNames() as $name) {
-				$map[strtolower($name)] = $name;
-			}
-			// COLUMN_MAPPING entries take precedence.
-			foreach (static::getReflectionClass()->getStaticPropertyValue('COLUMN_MAPPING') as $col => $prop) {
-				$map[strtolower($col)] = $prop;
-			}
-			self::$_columnMapping[$className] = $map;
+			self::$_columnMapping[$className] = static::getRecordDefinition()->getColumnMapping();
 		}
 	}
 
@@ -413,12 +410,20 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$className = $this::class;
 		if (!isset(self::$_relations[$className])) {
-			$class = static::getReflectionClass();
-			$relations = [];
-			foreach ($class->getStaticPropertyValue('RELATIONS') as $key => $value) {
-				$relations[strtolower($key)] = [$key, $value];
-			}
-			self::$_relations[$className] = $relations;
+			self::$_relations[$className] = static::getRecordDefinition()->getRelations();
+		}
+	}
+
+	/**
+	 * Unsets the relation properties that load on the first read
+	 * ({@see TActiveRecordDefinition::getLazyRelationProperties()}). PHP calls
+	 * {@see __get()} for an unset declared property, which fetches the relation.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	private function setupLazyRelations()
+	{
+		foreach (static::getRecordDefinition()->getLazyRelationProperties() as $name) {
+			unset($this->$name);
 		}
 	}
 
@@ -953,7 +958,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Returns the active record relationship handler for $RELATION with key
-	 * value equal to the $property value.
+	 * value equal to the $property value. Without arguments the handler uses the
+	 * condition and parameters the relation declares; a criteria argument replaces them.
 	 * @param string $name relationship/property name corresponding to keys in $RELATION array.
 	 * @param array $args method call arguments.
 	 * @return null|\Prado\Data\ActiveRecord\Relations\TActiveRecordRelation null if the context or the handler doesn't exist
@@ -961,7 +967,11 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	protected function getRelationHandler($name, $args = [])
 	{
 		if (($context = $this->createRelationContext($name)) !== null) {
-			$criteria = $this->getRecordCriteria(count($args) > 0 ? $args[0] : null, array_slice($args, 1));
+			if (count($args) === 0) {
+				// The condition and parameters the relation declares apply.
+				return $context->getRelationHandler();
+			}
+			$criteria = $this->getRecordCriteria($args[0], array_slice($args, 1));
 			return $context->getRelationHandler($criteria);
 		} else {
 			return null;
@@ -1226,7 +1236,22 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if (isset(self::$_columnMapping[$className][$lower = strtolower($columnName)])) {
 			$columnName = self::$_columnMapping[$className][$lower];
 		}
-		return $this->$columnName;
+		return $this->getRecordPropertyValue($columnName);
+	}
+
+	/**
+	 * Reads a property of the record. A typed property without a default value
+	 * that is not assigned yet reads as null.
+	 * @param string $name the property name.
+	 * @return mixed the property value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getRecordPropertyValue(string $name)
+	{
+		if (static::getRecordDefinition()->getIsUninitializedProperty($name) && !$this->hasRecordRelation($name)) {
+			return $this->$name ?? null;
+		}
+		return $this->$name;
 	}
 
 	/**
@@ -1288,7 +1313,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$values = [];
 		foreach ($this->getViewColumnNames() as $name) {
-			$values[$name] = $this->$name;
+			$values[$name] = $this->getRecordPropertyValue($name);
 		}
 		return $values;
 	}
@@ -1339,7 +1364,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$data = [];
 		foreach ($this->getViewColumnNames() as $name) {
-			$data[$name] = $this->{$name};
+			$data[$name] = $this->getRecordPropertyValue($name);
 		}
 		foreach ($this->getRecordRelations() as [$name]) {
 			$data[$name] = $this->{$name};
@@ -1386,12 +1411,6 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	private function getPublicPropertyNames(): array
 	{
-		return self::$_propertyNames[$this::class] ??= array_values(array_map(
-			fn (ReflectionProperty $property) => $property->getName(),
-			array_filter(
-				static::getReflectionClass()->getProperties(ReflectionProperty::IS_PUBLIC),
-				fn (ReflectionProperty $property) => !$property->isStatic()
-			)
-		));
+		return static::getRecordDefinition()->getPropertyNames();
 	}
 }

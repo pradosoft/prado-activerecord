@@ -1,0 +1,112 @@
+<?php
+
+/**
+ * TRecordRelation class file.
+ *
+ * @author Brad Anderson <belisoful@icloud.com>
+ * @link https://github.com/pradosoft/prado-activerecord
+ * @license https://github.com/pradosoft/prado-activerecord/blob/main/LICENSE
+ */
+
+namespace Prado\Data\ActiveRecord\Attributes;
+
+/**
+ * TRecordRelation class
+ *
+ * TRecordRelation is the base of the attributes that declare a relation on a public
+ * property of a {@see \Prado\Data\ActiveRecord\TActiveRecord} class: {@see THasMany},
+ * {@see THasOne}, {@see TBelongsTo}, and {@see TManyToMany}. Each one states what an
+ * entry of `$RELATIONS` states, and {@see toRelationArray()} returns that entry.
+ *
+ * | Property declaration | Loading |
+ * |---|---|
+ * | typed, without a default value | on the first read, and by `with<Property>()` |
+ * | with a default value, or untyped | by `with<Property>()` and `fetchResultsFor()` only |
+ *
+ * ```php
+ * class TeamRecord extends TActiveRecord
+ * {
+ *     public ?int $id = null;
+ *
+ *     #[THasMany(PlayerRecord::class, 'team_id')]
+ *     public array $players;
+ * }
+ * ```
+ *
+ * A relation attribute replaces a `$RELATIONS` entry of the same property name.
+ *
+ * @author Brad Anderson <belisoful@icloud.com>
+ * @since 2.0.0 of prado-activerecord
+ */
+abstract class TRecordRelation
+{
+	/**
+	 * @param string $recordClass the related record class.
+	 * @param ?string $key the foreign key column names, comma delimited, or the association
+	 *   table of a MANY_TO_MANY relation; null reads the foreign key from the table metadata.
+	 * @param ?string $condition a SQL condition on the related records.
+	 * @param array $parameters the parameters of the condition.
+	 */
+	public function __construct(
+		private readonly string $recordClass,
+		private readonly ?string $key = null,
+		private readonly ?string $condition = null,
+		private readonly array $parameters = []
+	) {
+	}
+
+	/**
+	 * @return string the relation type, one of the `TActiveRecord` relation constants.
+	 */
+	abstract public function getType(): string;
+
+	/**
+	 * @return string the related record class.
+	 */
+	public function getRecordClass(): string
+	{
+		return $this->recordClass;
+	}
+
+	/**
+	 * @return ?string the foreign key column names or the association table.
+	 */
+	public function getKey(): ?string
+	{
+		return $this->key;
+	}
+
+	/**
+	 * @return ?string the SQL condition on the related records.
+	 */
+	public function getCondition(): ?string
+	{
+		return $this->condition;
+	}
+
+	/**
+	 * @return array the parameters of the condition.
+	 */
+	public function getParameters(): array
+	{
+		return $this->parameters;
+	}
+
+	/**
+	 * Returns the relation as an entry of `TActiveRecord::$RELATIONS`.
+	 * Trailing elements that are not set are left out, as in a handwritten entry.
+	 * @return array the type, the record class, then the key, the condition, and the parameters.
+	 */
+	public function toRelationArray(): array
+	{
+		$relation = [$this->getType(), $this->getRecordClass()];
+		if ($this->getCondition() !== null) {
+			$relation[] = $this->getKey();
+			$relation[] = $this->getCondition();
+			$relation[] = $this->getParameters();
+		} elseif ($this->getKey() !== null) {
+			$relation[] = $this->getKey();
+		}
+		return $relation;
+	}
+}
