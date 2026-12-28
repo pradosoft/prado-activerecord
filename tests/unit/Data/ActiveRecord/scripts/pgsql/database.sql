@@ -99,3 +99,15 @@ CREATE TABLE lock_articles (
   revision INTEGER,
   PRIMARY KEY (article_id)
 );
+
+DROP TABLE IF EXISTS cast_items CASCADE;
+CREATE TABLE cast_items (
+  item_id INTEGER NOT NULL,
+  item_name VARCHAR(50) NOT NULL,
+  item_status VARCHAR(10) NOT NULL DEFAULT 'active',
+  priority INTEGER,
+  created_at TIMESTAMP(0),
+  settings JSONB,
+  note VARCHAR(50) DEFAULT 'none',
+  PRIMARY KEY (item_id)
+);

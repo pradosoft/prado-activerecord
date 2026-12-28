@@ -103,5 +103,17 @@ CREATE TABLE lock_articles (
   CONSTRAINT pk_lock_articles PRIMARY KEY (article_id)
 );
 
+DROP TABLE IF EXISTS cast_items;
+CREATE TABLE cast_items (
+  item_id NUMBER(10) NOT NULL,
+  item_name VARCHAR2(50) NOT NULL,
+  item_status VARCHAR2(10) DEFAULT 'active' NOT NULL,
+  priority NUMBER(10),
+  created_at TIMESTAMP(0),
+  settings VARCHAR2(255),
+  note VARCHAR2(50) DEFAULT 'none',
+  CONSTRAINT pk_cast_items PRIMARY KEY (item_id)
+);
+
 COMMIT;
 EXIT

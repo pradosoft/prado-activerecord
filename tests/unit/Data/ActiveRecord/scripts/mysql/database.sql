@@ -159,3 +159,15 @@ CREATE TABLE `lock_articles` (
   `revision` INT NULL,
   PRIMARY KEY (`article_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS cast_items;
+CREATE TABLE cast_items (
+  item_id INT NOT NULL,
+  item_name VARCHAR(50) NOT NULL,
+  item_status VARCHAR(10) NOT NULL DEFAULT 'active',
+  priority INT NULL,
+  created_at DATETIME NULL,
+  settings JSON NULL,
+  note VARCHAR(50) DEFAULT 'none',
+  PRIMARY KEY (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

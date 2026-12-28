@@ -84,3 +84,14 @@ CREATE TABLE lock_articles (
   revision INTEGER,
   PRIMARY KEY (article_id)
 );
+
+CREATE TABLE cast_items (
+  item_id INTEGER NOT NULL,
+  item_name VARCHAR(50) NOT NULL,
+  item_status VARCHAR(10) NOT NULL DEFAULT 'active',
+  priority INTEGER,
+  created_at TIMESTAMP,
+  settings VARCHAR(255),
+  note VARCHAR(50) DEFAULT 'none',
+  PRIMARY KEY (item_id)
+);

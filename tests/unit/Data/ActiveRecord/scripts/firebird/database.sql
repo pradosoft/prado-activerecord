@@ -100,4 +100,16 @@ CREATE TABLE lock_articles (
   PRIMARY KEY (article_id)
 );
 
+DROP TABLE cast_items;
+CREATE TABLE cast_items (
+  item_id INTEGER NOT NULL,
+  item_name VARCHAR(50) NOT NULL,
+  item_status VARCHAR(10) DEFAULT 'active' NOT NULL,
+  priority INTEGER,
+  created_at TIMESTAMP,
+  settings VARCHAR(255),
+  note VARCHAR(50) DEFAULT 'none',
+  PRIMARY KEY (item_id)
+);
+
 COMMIT;
