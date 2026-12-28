@@ -94,5 +94,14 @@ CREATE TABLE upsert_test (
   CONSTRAINT uq_upsert_test_username UNIQUE (username)
 );
 
+DROP TABLE IF EXISTS lock_articles;
+CREATE TABLE lock_articles (
+  article_id NUMBER(10) NOT NULL,
+  title VARCHAR2(100) NOT NULL,
+  body VARCHAR2(255),
+  revision NUMBER(10),
+  CONSTRAINT pk_lock_articles PRIMARY KEY (article_id)
+);
+
 COMMIT;
 EXIT

@@ -150,3 +150,12 @@ CREATE TABLE `upsert_test` (
   PRIMARY KEY (`upsert_id`),
   UNIQUE KEY `uq_upsert_test_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+DROP TABLE IF EXISTS `lock_articles`;
+CREATE TABLE `lock_articles` (
+  `article_id` INT NOT NULL,
+  `title` VARCHAR(100) NOT NULL,
+  `body` VARCHAR(255) NULL,
+  `revision` INT NULL,
+  PRIMARY KEY (`article_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

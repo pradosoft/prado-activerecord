@@ -76,3 +76,11 @@ CREATE TABLE upsert_test (
   note VARCHAR(100) DEFAULT NULL,
   CONSTRAINT uq_upsert_test_username UNIQUE (username)
 );
+
+CREATE TABLE lock_articles (
+  article_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  body VARCHAR(255),
+  revision INTEGER,
+  PRIMARY KEY (article_id)
+);
