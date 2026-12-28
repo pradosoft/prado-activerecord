@@ -338,6 +338,22 @@ jobs:
           php-version: ${{ env.PHP_VERSION }}
           extensions: ctype, dom, intl, json, mbstring, pdo_ibm, ibm_db2, openssl, pcre, spl, zlib
 
+      # setup-php only warns when the download of the IBM driver fails.
+      - name: Check for pdo_ibm
+        id: pdo-ibm
+        run: |
+          if php -r 'exit(extension_loaded("pdo_ibm") ? 0 : 1);'; then
+            echo "loaded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Retry the pdo_ibm installation
+        if: steps.pdo-ibm.outputs.loaded != 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_ibm
+          fail-fast: true
+
       - name: Get composer cache directory
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
