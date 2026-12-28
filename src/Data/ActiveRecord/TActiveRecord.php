@@ -13,6 +13,7 @@ namespace Prado\Data\ActiveRecord;
 use Prado\Data\TDbConnection;
 use Prado\Data\Common\TDbTableInfo;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
+use Prado\Data\ActiveRecord\Relations\TActiveRecordHasManyAssociation;
 use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
 use Prado\Data\DataGateway\IDataCriteria;
 use Prado\Data\DataGateway\TSqlCriteria;
@@ -717,6 +718,114 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$definition = $this->getRecordRelation($name);
 		$context = new TActiveRecordRelationContext($this, $definition[0] ?? $name, $definition[1] ?? null);
 		return $context->getRelationHandler()->createQuery();
+	}
+
+	/**
+	 * Adds association rows between this record and records of a `MANY_TO_MANY` relation.
+	 * A pair that the association table already holds is left as it is.
+	 * ```php
+	 * $player->linkRelation('skills', $skill);
+	 * $player->linkRelation('skills', [3, 4]);
+	 * ```
+	 * The related records are not saved, and no OnInsert event is raised for the
+	 * association rows. A relation value that loads on a read is discarded, so the
+	 * next read loads it again; a declared relation property keeps its value.
+	 * @param string $name the relation name.
+	 * @param mixed $targets a record of the related class, a key value, or a list of them.
+	 * @throws TActiveRecordException when the relation is not `MANY_TO_MANY`
+	 *   (`ar_relation_write_type`) or a record has no key value (`ar_relation_write_no_key`).
+	 * @return int the number of association rows added.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function linkRelation(string $name, mixed $targets): int
+	{
+		$result = $this->getAssociationHandler($name)->linkRecords($this->getRelationTargets($targets));
+		$this->resetLazyRelation($name);
+		return $result;
+	}
+
+	/**
+	 * Deletes association rows between this record and records of a `MANY_TO_MANY`
+	 * relation. The related records stay in their table.
+	 * ```php
+	 * $player->unlinkRelation('skills', $skill);
+	 * $player->unlinkRelation('skills');           // every skill of the player
+	 * ```
+	 * @param string $name the relation name.
+	 * @param mixed $targets a record of the related class, a key value, or a list of
+	 *   them; null deletes every association row of this record.
+	 * @throws TActiveRecordException when the relation is not `MANY_TO_MANY`
+	 *   (`ar_relation_write_type`) or a record has no key value (`ar_relation_write_no_key`).
+	 * @return int the number of association rows deleted.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function unlinkRelation(string $name, mixed $targets = null): int
+	{
+		$handler = $this->getAssociationHandler($name);
+		$result = $handler->unlinkRecords($targets === null ? null : $this->getRelationTargets($targets));
+		$this->resetLazyRelation($name);
+		return $result;
+	}
+
+	/**
+	 * Makes the association rows of this record in a `MANY_TO_MANY` relation match a
+	 * list: adds the pairs that are missing and deletes the pairs the list leaves out.
+	 * ```php
+	 * $changes = $player->syncRelation('skills', [1, 4]);
+	 * // ['linked' => [['skill_id' => 4]], 'unlinked' => [['skill_id' => 2]]]
+	 * ```
+	 * The statements run in one transaction.
+	 * @param string $name the relation name.
+	 * @param iterable<mixed> $targets records of the related class or key values. An empty
+	 *   list deletes every association row of this record.
+	 * @throws TActiveRecordException when the relation is not `MANY_TO_MANY`
+	 *   (`ar_relation_write_type`) or a record has no key value (`ar_relation_write_no_key`).
+	 * @return array{linked: array<int, array<string, mixed>>, unlinked: array<int, array<string, mixed>>}
+	 *   the added and the deleted pairs, each as association column => key value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function syncRelation(string $name, iterable $targets): array
+	{
+		$result = $this->getAssociationHandler($name)->syncRecords($targets);
+		$this->resetLazyRelation($name);
+		return $result;
+	}
+
+	/**
+	 * @param string $name the relation name.
+	 * @throws TActiveRecordException when the class declares no such relation, or the relation is not `MANY_TO_MANY`.
+	 * @return TActiveRecordHasManyAssociation the handler of the relation for this record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getAssociationHandler(string $name): TActiveRecordHasManyAssociation
+	{
+		$definition = $this->getRecordRelation($name);
+		$context = new TActiveRecordRelationContext($this, $definition[0] ?? $name, $definition[1] ?? null);
+		$handler = $context->getRelationHandler();
+		if (!$handler instanceof TActiveRecordHasManyAssociation) {
+			throw new TActiveRecordException('ar_relation_write_type', $context->getProperty(), $this::class, $context->getRelationType());
+		}
+		return $handler;
+	}
+
+	/**
+	 * @param mixed $targets one target or a list of targets of a relation write.
+	 * @return iterable<mixed> the list. A record and a scalar become a list of one.
+	 */
+	private function getRelationTargets(mixed $targets): iterable
+	{
+		return is_iterable($targets) ? $targets : [$targets];
+	}
+
+	/**
+	 * Discards the value of a relation that loads on a read, so the next read loads it again.
+	 * @param string $name the relation name.
+	 */
+	private function resetLazyRelation(string $name): void
+	{
+		if (!$this->canGetProperty($name)) {
+			unset($this->_relationsObjs[$this->getRecordRelation($name)[0]]);
+		}
 	}
 
 	/**

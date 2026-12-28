@@ -333,7 +333,40 @@ $player->withTeam()->updateAssociatedRecords();    // saves the team, sets $play
 $player->save();
 ```
 
-Removing a record from a relation array does not delete its row, and setting a `BELONGS_TO` property to `null` does not clear the foreign key. Delete rows with `delete()`, `deleteByPk()`, or `deleteAll()`, or with `ON DELETE CASCADE` constraints. An association row is removed through a record class for the association table, or with a `deleteAll()` condition on it.
+Removing a record from a relation array does not delete its row, and setting a `BELONGS_TO` property to `null` does not clear the foreign key. Delete rows with `delete()`, `deleteByPk()`, or `deleteAll()`, or with `ON DELETE CASCADE` constraints. An association row is removed with `unlinkRelation()` or `syncRelation()`.
+
+### Writing a many-to-many relation
+
+`linkRelation()`, `unlinkRelation()`, and `syncRelation()` write the association table of a `MANY_TO_MANY` relation (2.0). They do not save the related records.
+
+```php
+$player = PlayerRecord::finder()->findByPk(1);
+
+$player->linkRelation('skills', $skill);          // one record
+$player->linkRelation('skills', [3, 4]);          // key values
+$player->unlinkRelation('skills', $skill);
+$player->unlinkRelation('skills');                // every skill of the player
+$changes = $player->syncRelation('skills', [1, 4]);
+```
+
+| Method | Writes | Returns |
+|---|---|---|
+| `linkRelation($name, $targets)` | adds the pairs the association table does not hold | `int` rows added |
+| `unlinkRelation($name, $targets = null)` | deletes the given pairs; every pair of the record for `null` | `int` rows deleted |
+| `syncRelation($name, $targets)` | adds the missing pairs and deletes the pairs the list leaves out | `['linked' => [...], 'unlinked' => [...]]`, each pair as association column => key value |
+
+A target is a record of the related class or its key value. A list holds several.
+
+| Related key | Target forms |
+|---|---|
+| one column | a record, or a scalar such as `3` |
+| several columns | a record, an array in key order such as `['rome', 'a']`, or an array of key column => value |
+
+- `syncRelation()` runs its statements in one transaction. A transaction that is active on the connection is used and left open.
+- The record and every target need key values. A new record throws `ar_relation_write_no_key`; save it first.
+- A relation of another type throws `ar_relation_write_type`.
+- No `OnInsert` or `OnDelete` event is raised for the association rows.
+- A relation value that loads on a read is discarded, so the next read loads it again. A declared relation property with a value keeps that value.
 
 ---
 

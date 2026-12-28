@@ -321,4 +321,37 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame(['ann', 'cat'], $this->sorted($shoot->players()->all(), 'player_name'));
 		$this->assertSame(['cat'], $this->sorted($shoot->players()->where('score', '>', 10)->all(), 'player_name'));
 	}
+
+	public function test_link_and_unlink_write_the_association_table()
+	{
+		$ben = RelPlayerRecord::finder()->findByPk(2);
+
+		$this->assertSame(2, $ben->linkRelation('skills', [RelSkillRecord::finder()->findByPk(1), 3]));
+		$this->assertSame(0, $ben->linkRelation('skills', 3));
+		$this->assertSame(['pass', 'tackle'], $this->sorted($ben->skills()->all(), 'skill_name'));
+		$this->assertSame(['ann', 'ben'], $this->sorted(RelSkillRecord::finder()->findByPk(1)->players()->all(), 'player_name'));
+
+		$this->assertSame(1, $ben->unlinkRelation('skills', 1));
+		$this->assertSame(['tackle'], $this->sorted($ben->skills()->all(), 'skill_name'));
+		$this->assertSame(1, $ben->unlinkRelation('skills'));
+		$this->assertSame(0, $ben->skills()->count());
+		$this->assertSame(2, RelPlayerRecord::finder()->findByPk(1)->skills()->count());
+		$this->assertSame(3, RelSkillRecord::query()->count());
+	}
+
+	public function test_sync_matches_the_association_rows_to_a_list()
+	{
+		$ann = RelPlayerRecord::finder()->findByPk(1);
+
+		$result = $ann->syncRelation('skills', [2, RelSkillRecord::finder()->findByPk(3)]);
+
+		$this->assertEquals(['linked' => [['skill_id' => 3]], 'unlinked' => [['skill_id' => 1]]], $result);
+		$this->assertSame(['shoot', 'tackle'], $this->sorted($ann->skills()->all(), 'skill_name'));
+		$this->assertSame(['shoot'], $this->sorted(RelPlayerRecord::finder()->findByPk(3)->skills()->all(), 'skill_name'));
+		$this->assertEquals(['linked' => [], 'unlinked' => []], $ann->syncRelation('skills', [3, 2]));
+
+		$result = $ann->syncRelation('skills', []);
+		$this->assertCount(2, $result['unlinked']);
+		$this->assertSame(0, $ann->skills()->count());
+	}
 }

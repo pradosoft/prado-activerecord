@@ -745,6 +745,220 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	}
 
 	/**
+	 * Adds association rows between the source record and the given records.
+	 * A pair that the association table already holds is left as it is.
+	 * @param iterable<mixed> $targets records of the related class, or their key values:
+	 *   a scalar for a key of one column, an array of values in key order for a key of several.
+	 * @throws TActiveRecordException when the source record or a target has no key value (`ar_relation_write_no_key`).
+	 * @return int the number of rows added.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function linkRecords(iterable $targets): int
+	{
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$source = $this->getSourceKeyValues($sourceKeys);
+		$builder = $this->getAssociationTableCommandBuilder();
+		$added = 0;
+		foreach ($this->getTargetKeyValues($foreignKeys, $targets) as $target) {
+			$data = array_merge($source, $target);
+			if (!$this->hasAssociationData($builder, $data) && $this->addAssociationData($builder, $data)) {
+				$added++;
+			}
+		}
+		return $added;
+	}
+
+	/**
+	 * Deletes association rows of the source record. The related records stay.
+	 * @param ?iterable<mixed> $targets records of the related class or their key values,
+	 *   as {@see linkRecords()} takes them; null deletes every association row of the source record.
+	 * @throws TActiveRecordException when the source record or a target has no key value (`ar_relation_write_no_key`).
+	 * @return int the number of rows deleted.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function unlinkRecords(?iterable $targets = null): int
+	{
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$source = $this->getSourceKeyValues($sourceKeys);
+		$builder = $this->getAssociationTableCommandBuilder();
+		if ($targets === null) {
+			return $this->deleteAssociationData($builder, $source);
+		}
+		$deleted = 0;
+		foreach ($this->getTargetKeyValues($foreignKeys, $targets) as $target) {
+			$deleted += $this->deleteAssociationData($builder, array_merge($source, $target));
+		}
+		return $deleted;
+	}
+
+	/**
+	 * Makes the association rows of the source record match the given records: adds
+	 * the pairs that are missing and deletes the pairs that are not given. The
+	 * statements run in a transaction; a transaction that is active on the
+	 * connection is used as it is.
+	 * @param iterable<mixed> $targets records of the related class or their key values,
+	 *   as {@see linkRecords()} takes them. An empty list deletes every association row of the source record.
+	 * @throws TActiveRecordException when the source record or a target has no key value (`ar_relation_write_no_key`).
+	 * @return array{linked: array<int, array<string, mixed>>, unlinked: array<int, array<string, mixed>>}
+	 *   the key values of the added and of the deleted pairs, each as association column => value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function syncRecords(iterable $targets): array
+	{
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$source = $this->getSourceKeyValues($sourceKeys);
+		$builder = $this->getAssociationTableCommandBuilder();
+		$wanted = [];
+		foreach ($this->getTargetKeyValues($foreignKeys, $targets) as $target) {
+			$wanted[$this->getKeyHash($target)] = $target;
+		}
+		$connection = $this->getSourceRecord()->getDbConnection();
+		$current = $connection->getCurrentTransaction();
+		$transaction = $current !== null && $current->getActive() ? null : $connection->beginTransaction();
+		try {
+			$existing = [];
+			foreach ($this->findAssociationData($builder, $source, array_keys($foreignKeys)) as $target) {
+				$existing[$this->getKeyHash($target)] = $target;
+			}
+			$result = ['linked' => [], 'unlinked' => []];
+			foreach (array_diff_key($existing, $wanted) as $target) {
+				$this->deleteAssociationData($builder, array_merge($source, $target));
+				$result['unlinked'][] = $target;
+			}
+			foreach (array_diff_key($wanted, $existing) as $target) {
+				$this->addAssociationData($builder, array_merge($source, $target));
+				$result['linked'][] = $target;
+			}
+			$transaction?->commit();
+			return $result;
+		} catch (\Throwable $e) {
+			$transaction?->rollback();
+			throw $e;
+		}
+	}
+
+	/**
+	 * @param array<string, string> $sourceKeys association column => source column.
+	 * @throws TActiveRecordException when a key value of the source record is null.
+	 * @return array<string, mixed> association column => key value of the source record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getSourceKeyValues(array $sourceKeys): array
+	{
+		$source = $this->getSourceRecord();
+		$data = [];
+		foreach ($sourceKeys as $name => $sourceKey) {
+			if (($data[$name] = $source->getColumnValue($sourceKey)) === null) {
+				throw new TActiveRecordException('ar_relation_write_no_key', $this->getContext()->getProperty(), $source::class, $sourceKey);
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * Converts the targets of a relation write to association column values.
+	 *
+	 * | Target | Key values |
+	 * |---|---|
+	 * | a record | its values of the related key columns |
+	 * | a scalar | the value of a key of one column |
+	 * | an array | the values in key order, or related key column => value |
+	 * @param array<string, string> $foreignKeys association column => related key column.
+	 * @param iterable<mixed> $targets the targets.
+	 * @throws TActiveRecordException when a key value is null or missing.
+	 * @return array<int, array<string, mixed>> per target, association column => value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getTargetKeyValues(array $foreignKeys, iterable $targets): array
+	{
+		$result = [];
+		foreach ($targets as $target) {
+			$data = [];
+			$i = 0;
+			foreach ($foreignKeys as $name => $foreignKey) {
+				if ($target instanceof TActiveRecord) {
+					$value = $target->getColumnValue($foreignKey);
+				} elseif (is_array($target)) {
+					$value = $target[$foreignKey] ?? $target[$i] ?? null;
+				} else {
+					$value = $i === 0 ? $target : null;
+				}
+				if ($value === null) {
+					throw new TActiveRecordException(
+						'ar_relation_write_no_key',
+						$this->getContext()->getProperty(),
+						$target instanceof TActiveRecord ? $target::class : $this->getContext()->getForeignRecordClass(),
+						$foreignKey
+					);
+				}
+				$data[$name] = $value;
+				$i++;
+			}
+			$result[] = $data;
+		}
+		return $result;
+	}
+
+	/**
+	 * @param array<string, mixed> $values key values.
+	 * @return string a hash that is equal for equal values, whatever their PHP type.
+	 */
+	private function getKeyHash(array $values): string
+	{
+		return serialize(array_map('strval', array_values($values)));
+	}
+
+	/**
+	 * @param \Prado\Data\Common\TDbCommandBuilder $builder the builder of the association table.
+	 * @param array<string, mixed> $data association column => value of the rows to delete.
+	 * @return int the number of rows deleted.
+	 */
+	private function deleteAssociationData($builder, array $data): int
+	{
+		$command = $builder->createDeleteCommand($this->getAssociationCondition($data), array_values($data));
+		return (int) $this->getCommandBuilder()->onExecuteCommand($command, $command->execute());
+	}
+
+	/**
+	 * @param \Prado\Data\Common\TDbCommandBuilder $builder the builder of the association table.
+	 * @param array<string, mixed> $data association column => value of the rows to read.
+	 * @param string[] $columns the association columns to return.
+	 * @return array<int, array<string, mixed>> per row, association column => value.
+	 */
+	private function findAssociationData($builder, array $data, array $columns): array
+	{
+		$select = [];
+		foreach ($columns as $column) {
+			$select[$column] = null;
+		}
+		$command = $builder->createFindCommand($this->getAssociationCondition($data), array_values($data), [], -1, -1, $select);
+		$rows = [];
+		foreach ($this->getCommandBuilder()->onExecuteCommand($command, $command->query()) as $row) {
+			$row = $this->matchRowKeys($row, $columns);
+			$values = [];
+			foreach ($columns as $column) {
+				$values[$column] = $row[$column];
+			}
+			$rows[] = $values;
+		}
+		return $rows;
+	}
+
+	/**
+	 * @param array<string, mixed> $data association column => value.
+	 * @return string the condition `column = ? AND ...` over the association table.
+	 */
+	private function getAssociationCondition(array $data): string
+	{
+		$table = $this->getAssociationTable();
+		$condition = [];
+		foreach ($data as $name => $value) {
+			$condition[] = $table->getColumn($name)->getColumnName() . ' = ?';
+		}
+		return implode(' AND ', $condition);
+	}
+
+	/**
 	 * @return \Prado\Data\Common\TDbCommandBuilder
 	 */
 	protected function getAssociationTableCommandBuilder()
