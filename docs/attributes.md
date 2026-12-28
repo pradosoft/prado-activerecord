@@ -137,6 +137,29 @@ final class TCsvCast implements IRecordCast
 }
 ```
 
+### Column Types on the Servers
+
+The casts run over each server's own column types in the database test suites.
+
+| Server | Date and time column | JSON column |
+|---|---|---|
+| SQLite | `TIMESTAMP` | text |
+| MySQL | `DATETIME` | `JSON` |
+| PostgreSQL | `TIMESTAMP(0)` | `JSONB` |
+| SQL Server | `DATETIME2(0)` | text |
+| Firebird | `TIMESTAMP` | text |
+| Oracle | `TIMESTAMP(0)`, with the session format below | text |
+| IBM DB2 | `TIMESTAMP` | text |
+
+- MySQL and PostgreSQL return a JSON column with their own spacing and key order. `TJsonCast` decodes it to the same value, and the record is unmodified after the read.
+- Oracle converts text to and from a `TIMESTAMP` column with the session's `NLS_TIMESTAMP_FORMAT`, and a `DATE` column with `NLS_DATE_FORMAT`. Set the session format to the format of the cast when the connection opens. Without it, Oracle rejects the `Y-m-d H:i:s` string that `TDateTimeCast` writes.
+
+```php
+// Matches TDateTimeCast::FORMAT_DATETIME, 'Y-m-d H:i:s'.
+$connection->createCommand("ALTER SESSION SET NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS'")->execute();
+$connection->createCommand("ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'")->execute();
+```
+
 ## Select List
 
 A finder selects the table columns that the record class declares, by name and in table order. It does not select `*`.
