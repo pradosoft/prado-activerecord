@@ -16,6 +16,7 @@ namespace Prado\Data\ActiveRecord\Relations;
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\TActiveRecord;
 use Prado\Data\ActiveRecord\TActiveRecordQuery;
+use Prado\Data\ActiveRecord\TActiveRecordResultSet;
 use Prado\Data\Common\IDataSchemalessTableInfo;
 use Prado\Data\Common\IDbCommandBuilder;
 use Prado\Prado;
@@ -351,6 +352,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$command = $this->createCommand($criteria, $foreignKeys, $indexValues, $sourceKeys);
 		$srcProps = array_keys($sourceKeys);
 		$collections = [];
+		$objects = [];
 		foreach ($this->getCommandBuilder()->onExecuteCommand($command, $command->query()) as $row) {
 			$row = $this->matchRowKeys($row, $srcProps);
 			$hash = $this->getObjectHash($row, $srcProps);
@@ -359,6 +361,13 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 			}
 			$obj = $this->createFkObject($type, $row, $foreignKeys);
 			$collections[$hash][] = $obj;
+			$objects[] = $obj;
+		}
+		if (count($objects) > 1) {
+			$set = new TActiveRecordResultSet($objects);
+			foreach ($objects as $obj) {
+				$obj->setRecordSet($set);
+			}
 		}
 		$this->setResultCollection($results, $collections, array_values($sourceKeys));
 	}

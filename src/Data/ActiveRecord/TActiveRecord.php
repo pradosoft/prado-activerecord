@@ -276,6 +276,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	protected $_relationsObjs = [];
 
 	/**
+	 * @var ?TActiveRecordResultSet the records this record was read with; null when it was read alone.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected $_recordSet;
+
+	/**
 	 * @var \Prado\Data\IDataConnection database connection object.
 	 */
 	protected $_connection; // use protected so that serialization is fine
@@ -290,13 +296,14 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	protected $_invalidFinderResult; // use protected so that serialization is fine
 
 	/**
-	 * Excludes the database connection from serialization.
+	 * Excludes the database connection and the result set from serialization.
 	 * @param array $exprops by reference, the properties to exclude.
 	 */
 	protected function _getZappableSleepProps(&$exprops)
 	{
 		parent::_getZappableSleepProps($exprops);
 		$exprops[] = "\0*\0_connection";
+		$exprops[] = "\0*\0_recordSet";
 	}
 
 	/**
@@ -338,6 +345,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * that the class does not declare as a property fetches the foreign objects.
 	 * Later reads return the fetched or assigned value without a query. Relation
 	 * names are case-insensitive, and the value is kept under the declared key.
+	 * A record that was read with other records fetches for them as well
+	 * ({@see loadLazyRelation()}).
 	 * @param string $name property name
 	 * @return mixed property value.
 	 * @since 3.1.2
@@ -347,7 +356,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if ($this->hasRecordRelation($name) && !$this->canGetProperty($name)) {
 			$key = $this->getRecordRelation($name)[0];
 			if (!array_key_exists($key, $this->_relationsObjs)) {
-				$this->fetchResultsFor($key);
+				$this->loadLazyRelation($key);
 			}
 			return $this->_relationsObjs[$key] ?? null;
 		}
@@ -401,6 +410,96 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		} else {
 			parent::__unset($name);
 		}
+	}
+
+	/**
+	 * Fetches a relation on the first read of its property.
+	 *
+	 * A record that a finder or a relation query read with other records holds their
+	 * {@see TActiveRecordResultSet}. When other records of the set have not loaded the
+	 * relation either, {@see TActiveRecordManager::getLazyLoading() LazyLoading} selects the result:
+	 *
+	 * | LazyLoading | Result |
+	 * |---|---|
+	 * | Batch | one query loads the relation for this record and those records |
+	 * | Single | the relation loads for this record |
+	 * | Log | as Batch, and a warning is logged |
+	 * | Exception | `ar_lazy_load_guard` is thrown |
+	 *
+	 * A record without a set, and a record whose set holds no other record that
+	 * waits for the relation, loads the relation for itself through {@see fetchResultsFor()}.
+	 * @param string $name the relation name as the class declares it.
+	 * @throws TActiveRecordException in Exception mode, when several records of the set wait for the relation.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function loadLazyRelation(string $name): void
+	{
+		$mode = self::getRecordManager()->getLazyLoading();
+		$set = $this->getRecordSet();
+		if ($set === null || $mode == TActiveRecordLazyLoading::Single) {
+			$this->fetchResultsFor($name);
+			return;
+		}
+		$records = [$this];
+		foreach ($set->getRecords() as $record) {
+			if ($record !== $this && $record instanceof static && !$record->getIsRelationLoaded($name)) {
+				$records[] = $record;
+			}
+		}
+		if (count($records) === 1) {
+			$this->fetchResultsFor($name);
+			return;
+		}
+		if ($mode == TActiveRecordLazyLoading::Exception) {
+			throw new TActiveRecordException('ar_lazy_load_guard', $name, $this::class, count($records));
+		}
+		if ($mode == TActiveRecordLazyLoading::Log) {
+			Prado::warning(
+				'Lazy read of relation \'' . $name . '\' of ' . $this::class . ' loaded it for ' . count($records)
+					. ' records of one result. Load it with with() in the query.',
+				self::class
+			);
+		}
+		$this->createRelationContext($name)->getRelationHandler()->fetchResultsInto($records);
+	}
+
+	/**
+	 * Returns whether a relation holds a value that needs no query.
+	 *
+	 * | Relation property | Loaded |
+	 * |---|---|
+	 * | not declared, or typed without a default value | after the first read, an eager load, or an assignment |
+	 * | any other declared property | always; the property holds its value and never loads on a read |
+	 * @param string $name the relation name.
+	 * @return bool true when a read of the relation runs no query.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsRelationLoaded(string $name): bool
+	{
+		if (($relation = $this->getRecordRelation($name)) === null || $this->canGetProperty($name)) {
+			return true;
+		}
+		return array_key_exists($relation[0], $this->_relationsObjs);
+	}
+
+	/**
+	 * @return ?TActiveRecordResultSet the records this record was read with; null for a
+	 *   new record, a record that was read alone, and an unserialized record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getRecordSet(): ?TActiveRecordResultSet
+	{
+		return $this->_recordSet;
+	}
+
+	/**
+	 * @param ?TActiveRecordResultSet $value the records this record was read with; null
+	 *   takes the record out of batch lazy loading.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setRecordSet(?TActiveRecordResultSet $value): void
+	{
+		$this->_recordSet = $value;
 	}
 
 	/**
@@ -874,6 +973,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Populates one record per row. Two or more records share a
+	 * {@see TActiveRecordResultSet}, so the first lazy read of a relation on one of
+	 * them loads it for all ({@see loadLazyRelation()}).
 	 * @param \Prado\Data\TDbDataReader $reader data reader
 	 * @return array the AR objects populated by the query result
 	 * @since 3.1.2
@@ -883,6 +985,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$result = [];
 		foreach ($reader as $data) {
 			$result[] = $this->populateObject($data);
+		}
+		if (count($result) > 1) {
+			$set = new TActiveRecordResultSet($result);
+			foreach ($set->getRecords() as $record) {
+				$record->setRecordSet($set);
+			}
 		}
 		return $result;
 	}

@@ -59,6 +59,12 @@ class TActiveRecordManager extends \Prado\TComponent
 	private $_invalidFinderResult = TActiveRecordInvalidFinderResult::Exception;
 
 	/**
+	 * @var string|TActiveRecordLazyLoading
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	private $_lazyLoading = TActiveRecordLazyLoading::Batch;
+
+	/**
 	 * @return ICache application cache.
 	 */
 	public function getCache()
@@ -160,5 +166,25 @@ class TActiveRecordManager extends \Prado\TComponent
 	public function setInvalidFinderResult($value)
 	{
 		$this->_invalidFinderResult = TPropertyValue::ensureEnum($value, \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::class);
+	}
+
+	/**
+	 * @return string|TActiveRecordLazyLoading what the first read of a relation property does for a
+	 *   record that was read with other records. Defaults to
+	 *   '{@see \Prado\Data\ActiveRecord\TActiveRecordLazyLoading::Batch Batch}'.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getLazyLoading()
+	{
+		return $this->_lazyLoading;
+	}
+
+	/**
+	 * @param string|TActiveRecordLazyLoading $value Batch, Single, Log, or Exception.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setLazyLoading($value)
+	{
+		$this->_lazyLoading = TPropertyValue::ensureEnum($value, TActiveRecordLazyLoading::class);
 	}
 }

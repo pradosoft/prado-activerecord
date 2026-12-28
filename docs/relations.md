@@ -219,6 +219,33 @@ count($team->players);   // cached
 
 `fetchResultsFor()` returns `false` when the name is not a relation.
 
+### Records read together
+
+A finder call or a relation query that returns two or more records gives them one `TActiveRecordResultSet` (`$record->getRecordSet()`). The first read of a relation property on one of them loads the relation for every record of the set that has not loaded it, with one query (2.0).
+
+```php
+$teams = TeamRecord::finder()->findAll();   // 1 query
+foreach ($teams as $team) {
+    count($team->players);                   // 1 query on the first team, none after it
+}
+```
+
+- The read covers an undeclared relation property and a typed relation property without a default value ([Mapping Attributes](attributes.md)). A getter that calls `fetchResultsFor()` loads for its own record.
+- A record that holds a loaded or assigned relation keeps it. `getIsRelationLoaded($name)` reports it.
+- The related records of one load form a set of their own, so a read of their relations is batched too.
+- The set refers to its records weakly and is not serialized. A record that was read alone, a new record, and an unserialized record have no set and load for themselves. `setRecordSet(null)` takes a record out of its set.
+
+`LazyLoading` on `TActiveRecordConfig` or `TActiveRecordManager` selects what the read does when several records of the set wait for the relation:
+
+| `LazyLoading` | The first read |
+|---|---|
+| `Batch` (default) | loads the relation for those records with one query |
+| `Single` | loads the relation for the one record, as version 1 does |
+| `Log` | loads as `Batch` and logs a warning that names the class and the relation |
+| `Exception` | throws `TActiveRecordException` (`ar_lazy_load_guard`) |
+
+`Log` and `Exception` find the places where a relation should be loaded with `with()`. A record that was read alone loads its relation in every mode.
+
 ---
 
 ## Self-Referencing Relations

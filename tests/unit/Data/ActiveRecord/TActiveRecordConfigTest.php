@@ -6,6 +6,7 @@ use Prado\Caching\TCache;
 use Prado\Data\ActiveRecord\TActiveRecordConfig;
 use Prado\Data\ActiveRecord\TActiveRecordGateway;
 use Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult;
+use Prado\Data\ActiveRecord\TActiveRecordLazyLoading;
 use Prado\Data\ActiveRecord\TActiveRecordManager;
 use Prado\Exceptions\TInvalidDataValueException;
 use Prado\Prado;
@@ -99,16 +100,19 @@ class TActiveRecordConfigTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(TActiveRecordConfig::DEFAULT_GATEWAY_CLASS, $config->getGatewayClass());
 		$this->assertFalse($config->getEnableCache());
 		$this->assertSame(TActiveRecordInvalidFinderResult::Exception, $config->getInvalidFinderResult());
+		$this->assertSame(TActiveRecordLazyLoading::Batch, $config->getLazyLoading());
 
 		$config->setManagerClass(ConfigTestManager::class);
 		$config->setGatewayClass(ConfigTestGateway::class);
 		$config->setEnableCache('true');
 		$config->setInvalidFinderResult('Null');
+		$config->setLazyLoading('Exception');
 
 		$this->assertSame(ConfigTestManager::class, $config->getManagerClass());
 		$this->assertSame(ConfigTestGateway::class, $config->getGatewayClass());
 		$this->assertTrue($config->getEnableCache());
 		$this->assertSame(TActiveRecordInvalidFinderResult::Null, $config->getInvalidFinderResult());
+		$this->assertSame(TActiveRecordLazyLoading::Exception, $config->getLazyLoading());
 	}
 
 	public function testSetInvalidFinderResult_rejectsUnknownValue()
@@ -135,6 +139,7 @@ class TActiveRecordConfigTest extends \PHPUnit\Framework\TestCase
 			$config->setGatewayClass(ConfigTestGateway::class);
 			$config->setEnableCache(true);
 			$config->setInvalidFinderResult(TActiveRecordInvalidFinderResult::Exception);
+			$config->setLazyLoading(TActiveRecordLazyLoading::Log);
 			$config->getDbConnection()->setConnectionString('sqlite::memory:');
 
 			$config->init(null);
@@ -146,6 +151,7 @@ class TActiveRecordConfigTest extends \PHPUnit\Framework\TestCase
 			$this->assertSame($config->getDbConnection(), $manager->getDbConnection());
 			$this->assertInstanceOf(ConfigTestGateway::class, $manager->getRecordGateway());
 			$this->assertSame(TActiveRecordInvalidFinderResult::Exception, $manager->getInvalidFinderResult());
+			$this->assertSame(TActiveRecordLazyLoading::Log, $manager->getLazyLoading());
 		} finally {
 			PradoUnit::setProp($app, '_cache', $appCache);
 			TActiveRecordManager::getInstance($previous);

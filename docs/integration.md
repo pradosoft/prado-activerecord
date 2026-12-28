@@ -21,7 +21,8 @@ This page covers registering `TActiveRecordConfig` as a PRADO application module
 | `EnableCache` | bool | `false` | When `true`, table metadata is stored in the application cache. See [Caching Table Metadata](#caching-table-metadata). |
 | `ManagerClass` | string | `Prado\Data\ActiveRecord\TActiveRecordManager` | Class instantiated as the record manager. |
 | `GatewayClass` | string | `Prado\Data\ActiveRecord\TActiveRecordGateway` | Class the manager instantiates as the record gateway. |
-| `InvalidFinderResult` | `Null` or `Exception` | `Null` | What `TActiveRecord::__call()` does for a method name that is not a finder. See [Record Classes](records.md#invalidfinderresult). |
+| `InvalidFinderResult` | `Null` or `Exception` | `Exception` | What `TActiveRecord::__call()` does for a method name that is not a finder. See [Record Classes](records.md#invalidfinderresult). |
+| `LazyLoading` | `Batch`, `Single`, `Log`, or `Exception` | `Batch` | What the first read of a relation property does for a record that was read with other records. See [Relations](relations.md#records-read-together). |
 
 ### The `<database>` element
 
@@ -110,8 +111,9 @@ PRADO 4.4 reads `extra.prado.bootstrap` from the package's `composer.json`, so t
 3. `EnableCache` is `true` and the application has a cache module → `$manager->setCache($cache)`.
 4. `$manager->setDbConnection($this->getDbConnection())`. With `ConnectionID` set, this is the referenced module's connection.
 5. `$manager->setInvalidFinderResult($this->getInvalidFinderResult())`.
-6. `$manager->setGatewayClass($this->getGatewayClass())`.
-7. `installShellAction()`: the application is a `TShellApplication` and `TActiveRecordAction` is not registered → `addShellActionClass(TActiveRecordAction::class)`. See [Command Line](cli.md).
+6. `$manager->setLazyLoading($this->getLazyLoading())`.
+7. `$manager->setGatewayClass($this->getGatewayClass())`.
+8. `installShellAction()`: the application is a `TShellApplication` and `TActiveRecordAction` is not registered → `addShellActionClass(TActiveRecordAction::class)`. See [Command Line](cli.md).
 
 `TActiveRecordConfig` implements `IModuleDependency`. `getModuleDependencies()` returns `ConnectionID`, so the application initializes the referenced connection module before this one.
 
@@ -127,6 +129,7 @@ Declare one `TActiveRecordConfig` module. A second module replaces the manager s
 | `ManagerClass` | `getManagerClass()` / `setManagerClass()` | Manager implementation class. |
 | `GatewayClass` | `getGatewayClass()` / `setGatewayClass()` | Gateway implementation class. |
 | `InvalidFinderResult` | `getInvalidFinderResult()` / `setInvalidFinderResult()` | `TActiveRecordInvalidFinderResult::Null` or `::Exception`. |
+| `LazyLoading` | `getLazyLoading()` / `setLazyLoading()` | `TActiveRecordLazyLoading::Batch`, `::Single`, `::Log`, or `::Exception`. |
 
 The constants `TActiveRecordConfig::DEFAULT_MANAGER_CLASS` and `DEFAULT_GATEWAY_CLASS` hold the default class names.
 
@@ -160,6 +163,7 @@ The manager is a singleton that holds the default connection, the cache, the gat
 | `GatewayClass` | Gateway implementation class. Setting it discards the current gateway. |
 | `getRecordGateway()` | The `TActiveRecordGateway`, created on first call with `Prado::createComponent($gatewayClass, $manager)`. |
 | `InvalidFinderResult` | Default for records whose own setting is `null`. |
+| `LazyLoading` | Batch lazy loading and its guard modes. |
 
 Without the module, for example in a script or a test, configure the manager directly:
 

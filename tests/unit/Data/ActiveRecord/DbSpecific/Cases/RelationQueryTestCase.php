@@ -2,6 +2,8 @@
 
 namespace Prado\Test\Unit\Data\ActiveRecord\DbSpecific\Cases;
 
+use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
+use Prado\Data\ActiveRecord\TActiveRecordLazyLoading;
 use Prado\Data\ActiveRecord\TActiveRecordManager;
 use Prado\Data\ActiveRecord\TActiveRecordQuery;
 use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
@@ -64,6 +66,7 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 
 	protected function tearDown(): void
 	{
+		TActiveRecordManager::getInstance()->setLazyLoading(TActiveRecordLazyLoading::Batch);
 		if ($this->handler !== null) {
 			TActiveRecordManager::getInstance()->getRecordGateway()->OnCreateCommand->remove($this->handler);
 			$this->handler = null;
@@ -133,6 +136,44 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame(['ann', 'ben'], $this->sorted($team->players, 'player_name'));
 		$this->assertContainsOnlyInstancesOf(RelPlayerRecord::class, $team->players);
 		$this->assertSame([], RelTeamRecord::finder()->findByPk(3)->players);
+	}
+
+	public function test_lazy_read_loads_the_relation_for_the_whole_result()
+	{
+		$teams = $this->byTeam(RelTeamRecord::finder()->findAll());
+		$this->assertCount(3, $teams);
+		$this->recordSql();
+
+		$this->assertSame(['cat'], $this->sorted($teams[2]->players, 'player_name'));
+
+		$this->assertCount(1, $this->sql);
+		$this->assertTrue($teams[1]->getIsRelationLoaded('players'));
+		$this->assertSame(['ann', 'ben'], $this->sorted($teams[1]->players, 'player_name'));
+		$this->assertSame([], $teams[3]->players);
+		$this->assertCount(1, $this->sql);
+	}
+
+	public function test_lazy_loading_modes()
+	{
+		$manager = TActiveRecordManager::getInstance();
+
+		$manager->setLazyLoading(TActiveRecordLazyLoading::Single);
+		$teams = $this->byTeam(RelTeamRecord::finder()->findAll());
+		$this->recordSql();
+		$this->assertSame(['ann', 'ben'], $this->sorted($teams[1]->players, 'player_name'));
+		$this->assertFalse($teams[2]->getIsRelationLoaded('players'));
+		$this->assertSame(['cat'], $this->sorted($teams[2]->players, 'player_name'));
+		$this->assertCount(2, $this->sql);
+
+		$manager->setLazyLoading(TActiveRecordLazyLoading::Exception);
+		$this->assertSame(['ann', 'ben'], $this->sorted(RelTeamRecord::finder()->findByPk(1)->players, 'player_name'));
+		$teams = RelTeamRecord::finder()->findAll();
+		try {
+			$teams[0]->players;
+			$this->fail('The lazy read of a record of a result throws.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_lazy_load_guard', $e->getErrorCode());
+		}
 	}
 
 	public function test_finder_with_loads_has_many_for_every_result()

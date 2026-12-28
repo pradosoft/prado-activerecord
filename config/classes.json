@@ -43,7 +43,9 @@
 	"TActiveRecordDefinition": "Prado\\Data\\ActiveRecord\\TActiveRecordDefinition",
 	"TActiveRecordGateway": "Prado\\Data\\ActiveRecord\\TActiveRecordGateway",
 	"TActiveRecordInvalidFinderResult": "Prado\\Data\\ActiveRecord\\TActiveRecordInvalidFinderResult",
+	"TActiveRecordLazyLoading": "Prado\\Data\\ActiveRecord\\TActiveRecordLazyLoading",
 	"TActiveRecordManager": "Prado\\Data\\ActiveRecord\\TActiveRecordManager",
 	"TActiveRecordQuery": "Prado\\Data\\ActiveRecord\\TActiveRecordQuery",
+	"TActiveRecordResultSet": "Prado\\Data\\ActiveRecord\\TActiveRecordResultSet",
 	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction"
 }
