@@ -13,6 +13,10 @@ namespace Prado\Data\ActiveRecord;
 use Prado\Data\ActiveRecord\Attributes\TRecordColumn;
 use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
+use Prado\Data\ActiveRecord\Casts\IRecordCast;
+use Prado\Data\ActiveRecord\Casts\TDateTimeCast;
+use Prado\Data\ActiveRecord\Casts\TEnumCast;
+use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\TComponentReflection;
 use ReflectionProperty;
 
@@ -28,6 +32,7 @@ use ReflectionProperty;
  * | table | {@see TRecordTable} on the class or a parent | `TABLE` constant, `table()` method | TRecordTable, then the gateway reads the members |
  * | column mapping | {@see TRecordColumn} on a public property | `$COLUMN_MAPPING` | `$COLUMN_MAPPING` over TRecordColumn over the property name |
  * | relations | {@see TRecordRelation} subclasses on a public property | `$RELATIONS` | the attribute over a `$RELATIONS` entry of the same name |
+ * | casts | {@see TRecordColumn} `cast`, or the property type | none | the attribute over the type ({@see createCast()}) |
  *
  * {@see of()} builds one definition per class and keeps it for the process. The table
  * metadata of the database is separate: {@see TActiveRecordGateway::getRecordTableInfo()}
@@ -62,6 +67,8 @@ class TActiveRecordDefinition
 	private array $_lazyRelationProperties = [];
 	/** @var array<string, true> */
 	private array $_uninitializedProperties = [];
+	/** @var array<string, IRecordCast> */
+	private array $_casts = [];
 
 	/**
 	 * Returns the definition of a record class, built on the first call for the class.
@@ -98,14 +105,24 @@ class TActiveRecordDefinition
 			if ($property->hasType() && !$property->hasDefaultValue()) {
 				$this->_uninitializedProperties[$name] = true;
 			}
+			$cast = null;
 			foreach ($property->getAttributes(TRecordColumn::class) as $attribute) {
-				$attributeColumns[strtolower($attribute->newInstance()->getName())] = $name;
+				$column = $attribute->newInstance();
+				if ($column->getName() !== null) {
+					$attributeColumns[strtolower($column->getName())] = $name;
+				}
+				$cast = $column->getCast() ?? $cast;
 			}
+			$isRelation = false;
 			foreach ($property->getAttributes(TRecordRelation::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
 				$attributeRelations[strtolower($name)] = [$name, $attribute->newInstance()->toRelationArray()];
+				$isRelation = true;
 				if (isset($this->_uninitializedProperties[$name])) {
 					$this->_lazyRelationProperties[] = $name;
 				}
+			}
+			if (!$isRelation && ($cast = $this->createCast($property, $cast)) !== null) {
+				$this->_casts[$name] = $cast;
 			}
 		}
 		foreach ($attributeColumns as $column => $name) {
@@ -120,6 +137,53 @@ class TActiveRecordDefinition
 		foreach ($attributeRelations as $key => $relation) {
 			$this->_relations[$key] = $relation;
 		}
+	}
+
+	/**
+	 * Returns the cast of a property: the one its {@see TRecordColumn} names, else the one
+	 * its type selects.
+	 *
+	 * | Property type | Cast |
+	 * |---|---|
+	 * | a backed enum | {@see TEnumCast} of the enum |
+	 * | a class that implements `DateTimeInterface`, or the interface | {@see TDateTimeCast} of the class |
+	 * | any other | none |
+	 * @param ReflectionProperty $property the property.
+	 * @param null|IRecordCast|string $cast the cast or cast class name of the attribute.
+	 * @throws TActiveRecordException when the named class is not an {@see IRecordCast}.
+	 * @return ?IRecordCast the cast, or null when the value is stored as it is.
+	 */
+	protected function createCast(ReflectionProperty $property, null|IRecordCast|string $cast): ?IRecordCast
+	{
+		if ($cast instanceof IRecordCast) {
+			return $cast;
+		}
+		if (is_string($cast)) {
+			if (!is_a($cast, IRecordCast::class, true) || !class_exists($cast)) {
+				throw new TActiveRecordException('ar_cast_class_invalid', $cast, $this->getClassName(), $property->getName(), IRecordCast::class);
+			}
+			return new $cast();
+		}
+		$type = $property->getType();
+		if ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
+			$typeName = $type->getName();
+			if (is_subclass_of($typeName, \BackedEnum::class)) {
+				return new TEnumCast($typeName);
+			}
+			if (is_a($typeName, \DateTimeInterface::class, true)) {
+				return new TDateTimeCast($typeName);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @return array<string, IRecordCast> property name => cast, for the column properties
+	 *   whose value is converted.
+	 */
+	public function getCasts(): array
+	{
+		return $this->_casts;
 	}
 
 	/**

@@ -43,7 +43,7 @@ $team->players;     // PlayerRecord[], one query on the first read
 | Attribute | Target | Arguments | Version 1 member |
 |---|---|---|---|
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
-| `TRecordColumn` | public property | column name | `$COLUMN_MAPPING` entry |
+| `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
 | `THasMany` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_MANY` |
 | `THasOne` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters | `$RELATIONS` entry with `BELONGS_TO` |
@@ -72,7 +72,100 @@ An empty `TRecordTable` name throws `TActiveRecordException` (`ar_invalid_tablen
 - PHP converts a scalar column value to a scalar property type. MySQL returns `"5"` for an integer column, and an `int` property receives `5`.
 - A `NULL` column value needs a nullable property type. A non-nullable property throws `TypeError` when a row with `NULL` loads.
 - An unassigned property of a `NOT NULL` column without a default throws `TActiveRecordException` (`ar_value_must_not_be_null`) on `save()`.
-- Enum, date-time, and JSON property types are not converted yet.
+- A backed enum or date-time property type selects a cast (see [Casts](#casts)).
+
+## Casts
+
+A cast converts one column between its database value and the property value. Casts are in `Prado\Data\ActiveRecord\Casts`.
+
+| Property | Cast | Database value | Property value |
+|---|---|---|---|
+| type is a backed enum | `TEnumCast`, from the type | the backing value | the enum case |
+| type is `DateTimeImmutable`, `DateTime`, or `DateTimeInterface` | `TDateTimeCast`, from the type | `Y-m-d H:i:s` string | the date-time object |
+| `#[TRecordColumn(cast: TJsonCast::class)]` | `TJsonCast` | JSON text | array, scalar, or `stdClass` |
+| `#[TRecordColumn(cast: ...)]` | any `IRecordCast` | what `toDatabase()` returns | what `fromDatabase()` returns |
+
+```php
+enum UserStatus: string
+{
+    case Active = 'active';
+    case Banned = 'banned';
+}
+
+#[TRecordTable('users')]
+class UserRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public UserStatus $status = UserStatus::Active;
+    public ?DateTimeImmutable $created = null;
+
+    #[TRecordColumn('born', cast: new TDateTimeCast(format: TDateTimeCast::FORMAT_DATE))]
+    public ?DateTimeImmutable $birthday = null;
+
+    #[TRecordColumn(cast: TJsonCast::class)]
+    public array $settings = [];
+}
+
+$user = UserRecord::finder()->findByPk(1);
+$user->status;                     // UserStatus::Banned
+$user->getColumnValue('status');   // 'banned'
+```
+
+- The property holds the PHP value. `getColumnValue()`, `toArray()`, and `toJSON()` return the database value. `setColumnValue()`, the constructor, `copyFrom()`, and `setViewData()` accept either form.
+- A null is never passed to a cast.
+- The attribute takes a cast object, or the name of a cast class without constructor arguments. A name that is not an `IRecordCast` class throws `TActiveRecordException` (`ar_cast_class_invalid`).
+- A value the cast cannot convert throws `TActiveRecordException`: `ar_cast_enum_invalid`, `ar_cast_datetime_invalid`, or `ar_cast_json_invalid`.
+- `TDateTimeCast` writes no fraction and no time zone by default. Pass a format, such as `'Y-m-d H:i:s.u'`, for a column that stores them. A string without a time zone is read in PHP's default time zone.
+- `TJsonCast` decodes a string that is assigned through `setColumnValue()`, the constructor, `copyFrom()`, or `setViewData()`. Assign the property to store a PHP string as a JSON string.
+- A condition parameter is not converted. Pass the database value: `find('status = ?', UserStatus::Banned->value)`.
+
+A custom cast implements `IRecordCast`:
+
+```php
+final class TCsvCast implements IRecordCast
+{
+    public function fromDatabase(mixed $value): mixed
+    {
+        return is_array($value) ? $value : explode(',', (string) $value);
+    }
+
+    public function toDatabase(mixed $value): mixed
+    {
+        return is_array($value) ? implode(',', $value) : $value;
+    }
+}
+```
+
+## Change Tracking
+
+A record keeps the database values of its column properties from the last read or write. `save()` updates the columns that differ.
+
+```php
+$user = UserRecord::finder()->findByPk(1);
+$user->status = UserStatus::Active;
+
+$user->getIsModified();                      // true
+$user->getModifiedPropertyNames();           // ['status']
+$user->getOriginalColumnValue('status');     // 'banned'
+$user->save();                               // UPDATE users SET status = :status WHERE id = :id
+$user->save();                               // true; no statement runs
+```
+
+| Record | Snapshot | `save()` writes |
+|---|---|---|
+| read by a finder or a relation | the row | the modified columns |
+| after `save()` inserts or updates it | the written values | the modified columns |
+| new | none | an insert of the non-null columns |
+| after `insertOrIgnore()` or `upsert()` | none; the row may hold values of an existing row | every column |
+| built by `createRecord()` alone, or after `setRecordSnapshot(null)` | none | every column |
+
+- The comparison uses database values. A date-time object or an array that is changed in place is modified.
+- Scalars compare as strings, so `5` and `'5'` are equal.
+- A property with a getter and setter is outside the snapshot and is written by every update.
+- Two records of one row that change different columns both keep their change. Version 1 wrote every column, so the second save restored the first record's old values.
+- A column that an insert left to its database default is not overwritten with `NULL` by a later update.
+- `acceptRecordChanges()` takes the current values as the row without writing them.
+- `OnUpdate` is raised for a `save()` that writes nothing.
 
 ## Relation Properties
 

@@ -525,6 +525,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 				$obj->setColumnValue($ref, $row[$this->_association_columns[$i++]]);
 			}
 		}
+		$obj->acceptRecordChanges();
 		return $obj;
 	}
 

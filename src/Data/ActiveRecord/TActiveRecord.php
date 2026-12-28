@@ -251,6 +251,19 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	private static $_relations = [];
 
 	/**
+	 * @var array<string, array<string, \Prado\Data\ActiveRecord\Casts\IRecordCast>> per class, the cast of
+	 *   each property whose value is converted.
+	 */
+	private static $_casts = [];
+
+	/**
+	 * @var ?array<string, mixed> property name => database value of each column property when
+	 *   the record was last read from or written to the database; null when unknown.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected $_recordSnapshot; // use protected so that serialization is fine
+
+	/**
 	 * @var array holding relation objects for non explicitly defined properties
 	 */
 	protected $_relationsObjs = [];
@@ -400,6 +413,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$className = $this::class;
 		if (!isset(self::$_columnMapping[$className])) {
 			self::$_columnMapping[$className] = static::getRecordDefinition()->getColumnMapping();
+			self::$_casts[$className] = static::getRecordDefinition()->getCasts();
 		}
 	}
 
@@ -760,6 +774,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		$record = self::createRecord($this::class, $data);
 		if ($record !== null) {
 			$record->setDbConnection($this->getDbConnection());
+			$record->acceptRecordChanges();
 		}
 		return $record;
 	}
@@ -1236,7 +1251,38 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if (isset(self::$_columnMapping[$className][$lower = strtolower($columnName)])) {
 			$columnName = self::$_columnMapping[$className][$lower];
 		}
-		return $this->getRecordPropertyValue($columnName);
+		return $this->getPropertyDatabaseValue($columnName);
+	}
+
+	/**
+	 * Reads a property as the value its column stores: the property value, converted
+	 * by the cast of the property when it has one and the value is not null.
+	 * @param string $name the property name.
+	 * @return mixed the database value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getPropertyDatabaseValue(string $name)
+	{
+		$value = $this->getRecordPropertyValue($name);
+		if ($value !== null && isset(self::$_casts[$this::class][$name])) {
+			$value = self::$_casts[$this::class][$name]->toDatabase($value);
+		}
+		return $value;
+	}
+
+	/**
+	 * Assigns a property from a database or application value, converted by the cast of
+	 * the property when it has one and the value is not null.
+	 * @param string $name the property name.
+	 * @param mixed $value the value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function setPropertyDatabaseValue(string $name, $value): void
+	{
+		if ($value !== null && isset(self::$_casts[$this::class][$name])) {
+			$value = self::$_casts[$this::class][$name]->fromDatabase($value);
+		}
+		$this->$name = $value;
 	}
 
 	/**
@@ -1267,7 +1313,106 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if (isset(self::$_columnMapping[$className][$lower = strtolower($columnName)])) {
 			$columnName = self::$_columnMapping[$className][$lower];
 		}
-		$this->$columnName = $value;
+		$this->setPropertyDatabaseValue($columnName, $value);
+	}
+
+	/**
+	 * Stores the current column values as the values of the row. {@see getIsColumnModified()}
+	 * compares against them, and {@see save()} updates the columns that differ. The
+	 * finders call this for each record they read, and the gateway calls it after an
+	 * insert or update.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function acceptRecordChanges(): void
+	{
+		$snapshot = [];
+		foreach ($this->getViewColumnNames() as $name) {
+			$snapshot[$name] = $this->getPropertyDatabaseValue($name);
+		}
+		$this->_recordSnapshot = $snapshot;
+	}
+
+	/**
+	 * @return ?array<string, mixed> property name => database value of each column property
+	 *   when the record was last read or written; null for a new record and for a record
+	 *   whose row values are unknown.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getRecordSnapshot(): ?array
+	{
+		return $this->_recordSnapshot;
+	}
+
+	/**
+	 * @param ?array<string, mixed> $value property name => database value; null marks the row
+	 *   values unknown, so every column counts as modified.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setRecordSnapshot(?array $value): void
+	{
+		$this->_recordSnapshot = $value;
+	}
+
+	/**
+	 * Returns whether a column differs from the row the record was read from or written to.
+	 *
+	 * | Record or column | Result |
+	 * |---|---|
+	 * | no snapshot: a new record, or one built by {@see createRecord()} alone | true |
+	 * | a property with a getter and setter, which the snapshot does not hold | true |
+	 * | scalar values | true when their string forms differ |
+	 * | any other values | true when they are not identical |
+	 *
+	 * The comparison uses database values, so a date-time object or a JSON array that was
+	 * changed in place is modified.
+	 * @param string $columnName the column name (as defined in database schema)
+	 * @return bool true when {@see save()} writes the column.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsColumnModified(string $columnName): bool
+	{
+		$name = self::$_columnMapping[$this::class][strtolower($columnName)] ?? $columnName;
+		$snapshot = $this->getRecordSnapshot();
+		if ($snapshot === null || !array_key_exists($name, $snapshot)) {
+			return true;
+		}
+		$original = $snapshot[$name];
+		$current = $this->getPropertyDatabaseValue($name);
+		if (is_scalar($original) && is_scalar($current)) {
+			return (string) $original !== (string) $current;
+		}
+		return $original !== $current;
+	}
+
+	/**
+	 * @return string[] the names of the column properties that differ from the snapshot;
+	 *   every column property when there is no snapshot.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getModifiedPropertyNames(): array
+	{
+		return array_values(array_filter($this->getViewColumnNames(), fn ($name) => $this->getIsColumnModified($name)));
+	}
+
+	/**
+	 * @return bool true when a column property differs from the snapshot, or there is no snapshot.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsModified(): bool
+	{
+		return $this->getRecordSnapshot() === null || count($this->getModifiedPropertyNames()) > 0;
+	}
+
+	/**
+	 * Returns the database value a column had when the record was last read or written.
+	 * @param string $columnName the column name (as defined in database schema)
+	 * @return mixed the database value; null when there is no snapshot or it does not hold the column.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getOriginalColumnValue(string $columnName)
+	{
+		$name = self::$_columnMapping[$this::class][strtolower($columnName)] ?? $columnName;
+		return $this->getRecordSnapshot()[$name] ?? null;
 	}
 
 	/**
@@ -1313,7 +1458,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$values = [];
 		foreach ($this->getViewColumnNames() as $name) {
-			$values[$name] = $this->getRecordPropertyValue($name);
+			$values[$name] = $this->getPropertyDatabaseValue($name);
 		}
 		return $values;
 	}
@@ -1387,7 +1532,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		foreach ($this->getViewColumnNames() as $name) {
 			if (array_key_exists($name, $data)) {
-				$this->{$name} = $data[$name];
+				$this->setPropertyDatabaseValue($name, $data[$name]);
 			}
 		}
 	}

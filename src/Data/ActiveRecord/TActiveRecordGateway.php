@@ -388,6 +388,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 		$result = $this->getCommand($record)->insert($this->getInsertValues($record));
 		if ($result) {
 			$this->updatePostInsert($record);
+			$record->acceptRecordChanges();
 		}
 		//$this->updateAssociatedRecords($record);
 		return $result;
@@ -487,6 +488,8 @@ class TActiveRecordGateway extends \Prado\TComponent
 		$result = $conflictColumns === null ? $command->insertOrIgnore($values) : $command->upsert($values, [], $conflictColumns);
 		if ($result !== false) {
 			$this->updatePostInsert($record, $conflictColumns);
+			// The row may hold values of an existing row, which the record does not know.
+			$record->setRecordSnapshot(null);
 		}
 		return $result;
 	}
@@ -504,22 +507,48 @@ class TActiveRecordGateway extends \Prado\TComponent
 		$result = $this->getCommand($record)->upsert($this->getInsertValues($record), $updateData, $conflictColumns);
 		if ($result !== false) {
 			$this->updatePostInsert($record, $conflictColumns);
+			// The row may hold values of an existing row, which the record does not know.
+			$record->setRecordSnapshot(null);
 		}
 		return $result;
 	}
 
 	/**
-	 * Update the record.
+	 * Update the record. The columns that differ from the row the record was read from
+	 * are written ({@see TActiveRecord::getIsColumnModified()}); a record without a
+	 * snapshot writes every column. No statement runs when no column differs.
 	 * @param TActiveRecord $record dirty record.
-	 * @return int number of rows affected.
+	 * @return bool|int number of rows affected, or true when no column differs.
 	 */
 	public function update(TActiveRecord $record)
 	{
 		//$this->updateAssociatedRecords($record,true);
 		[$data, $keys] = $this->getUpdateValues($record);
+		$data = $this->getModifiedValues($record, $data);
+		if (count($data) === 0) {
+			return true;
+		}
 		$result = $this->getCommand($record)->updateByPk($data, $keys);
+		if ($result) {
+			$record->acceptRecordChanges();
+		}
 		//$this->updateAssociatedRecords($record);
 		return $result;
+	}
+
+	/**
+	 * Returns the update values of the columns that differ from the record's snapshot.
+	 * @param TActiveRecord $record the record to update.
+	 * @param array $values column name => value of every column that can be written.
+	 * @return array column name => value of the modified columns.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getModifiedValues(TActiveRecord $record, array $values): array
+	{
+		if ($record->getRecordSnapshot() === null) {
+			return $values;
+		}
+		return array_filter($values, fn ($name) => $record->getIsColumnModified((string) $name), ARRAY_FILTER_USE_KEY);
 	}
 
 	protected function getUpdateValues(TActiveRecord $record)
@@ -569,6 +598,8 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * |---|---|---|
 	 * | schemaless | {@see TActiveRecord::getRecordColumnValues()} without nulls | the same, with nulls; the metadata's primary keys select the row |
 	 * | any other | the metadata's columns | the metadata's columns |
+	 *
+	 * {@see update()} then keeps the update values that differ from the record's snapshot.
 	 * @param \Prado\Data\Common\IDataTableInfo $tableInfo the table or collection metadata.
 	 * @return bool true when the values come from the record's properties.
 	 * @since 1.1.0 of prado-activerecord

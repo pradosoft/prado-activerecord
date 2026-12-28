@@ -230,9 +230,15 @@ class TActiveRecordUpsertTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame(TActiveRecord::STATE_LOADED, $record->getRecordState());
 		$record->username = 'ben';
 		$this->assertTrue($record->save());
+		// A save without a change runs no command.
+		$this->assertTrue($record->save());
+		// A record whose row values are unknown writes every property, nulls included.
+		$record->setRecordSnapshot(null);
+		$this->assertTrue($record->save());
 
 		$this->assertSame([
 			['insert', ['id' => 5, 'username' => 'ann']],
+			['update', ['username' => 'ben'], ['id' => 5]],
 			['update', ['username' => 'ben', 'email' => null], ['id' => 5]],
 		], $command->calls);
 	}

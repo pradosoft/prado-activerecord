@@ -74,6 +74,7 @@ src/
 │   ├── TActiveRecordCriteria.php     — Condition, Parameters, OrdersBy, Limit, Offset
 │   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
 │   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany
+│   ├── Casts/                        — IRecordCast and TEnumCast, TDateTimeCast, TJsonCast: database value ↔ property value
 │   ├── TActiveRecordChangeEventParameter.php — OnInsert/OnUpdate/OnDelete parameter (IsValid)
 │   ├── TActiveRecordInvalidFinderResult.php  — enum: Null | Exception
 │   ├── Exceptions/                   — TActiveRecordException, TActiveRecordConfigurationException, messages.txt
