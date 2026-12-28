@@ -1,0 +1,283 @@
+<?php
+
+namespace Prado\Test\Unit\Data\ActiveRecord\DbSpecific\Cases;
+
+use Prado\Data\ActiveRecord\TActiveRecordManager;
+use Prado\Data\ActiveRecord\TActiveRecordQuery;
+use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelPlayerRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelPlayerSkillRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelProfileRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelSkillRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelTeamRecord;
+
+/**
+ * Covers relations on a server, with the foreign keys read from the table metadata:
+ * lazy loading, `with<Relation>()` on a finder, `with()` on a query with nested paths
+ * and a refined related query, and relations as queries for the four relation types.
+ * Each test writes the rows of the five rel_ tables and removes them.
+ *
+ * | Team | Players (score, active) | Skills |
+ * |---|---|---|
+ * | 1 reds | 1 ann (10, yes), 2 ben (20, no) | ann: pass, shoot |
+ * | 2 blues | 3 cat (30, yes) | cat: shoot |
+ * | 3 greens | none | |
+ * | none | 4 dan (null, yes) | none |
+ *
+ * Player 1 has a profile. Skill 3, tackle, has no player.
+ */
+abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
+{
+	/** @var string[] the SQL of the commands created since {@see recordSql()}. */
+	private array $sql = [];
+	private $handler;
+
+	protected function getTestTables(): array
+	{
+		return ['rel_teams', 'rel_players', 'rel_profiles', 'rel_skills', 'rel_player_skills'];
+	}
+
+	protected function getRecordClasses(): array
+	{
+		return [RelTeamRecord::class, RelPlayerRecord::class, RelProfileRecord::class, RelSkillRecord::class, RelPlayerSkillRecord::class];
+	}
+
+	protected function setUp(): void
+	{
+		$this->requireFeature('foreign_key_metadata', 'The driver metadata does not report the table and columns a foreign key references.');
+		parent::setUp();
+		$this->removeRows();
+		foreach ([1 => 'reds', 2 => 'blues', 3 => 'greens'] as $id => $name) {
+			$this->insert(new RelTeamRecord(), ['team_id' => $id, 'team_name' => $name]);
+		}
+		foreach ([[1, 1, 'ann', 1, 10], [2, 1, 'ben', 0, 20], [3, 2, 'cat', 1, 30], [4, null, 'dan', 1, null]] as [$id, $team, $name, $active, $score]) {
+			$this->insert(new RelPlayerRecord(), ['player_id' => $id, 'team_id' => $team, 'player_name' => $name, 'is_active' => $active, 'score' => $score]);
+		}
+		$this->insert(new RelProfileRecord(), ['player_id' => 1, 'bio' => 'captain']);
+		foreach ([1 => 'pass', 2 => 'shoot', 3 => 'tackle'] as $id => $name) {
+			$this->insert(new RelSkillRecord(), ['skill_id' => $id, 'skill_name' => $name]);
+		}
+		foreach ([[1, 1], [1, 2], [3, 2]] as [$player, $skill]) {
+			$this->insert(new RelPlayerSkillRecord(), ['player_id' => $player, 'skill_id' => $skill]);
+		}
+	}
+
+	protected function tearDown(): void
+	{
+		if ($this->handler !== null) {
+			TActiveRecordManager::getInstance()->getRecordGateway()->OnCreateCommand->remove($this->handler);
+			$this->handler = null;
+		}
+		if (static::$connection !== null && !in_array('foreign_key_metadata', $this->getUnsupportedFeatures(), true)) {
+			$this->removeRows();
+		}
+		parent::tearDown();
+	}
+
+	private function insert($record, array $values): void
+	{
+		foreach ($values as $name => $value) {
+			if ($value !== null) {
+				$record->$name = $value;
+			}
+		}
+		$this->assertTrue((bool) $record->save());
+	}
+
+	/** Deletes the rows of the five tables, the referencing tables first. */
+	private function removeRows(): void
+	{
+		RelPlayerSkillRecord::query()->where('player_id', '>', 0)->delete();
+		RelProfileRecord::query()->where('player_id', '>', 0)->delete();
+		RelPlayerRecord::query()->where('player_id', '>', 0)->delete();
+		RelSkillRecord::query()->where('skill_id', '>', 0)->delete();
+		RelTeamRecord::query()->where('team_id', '>', 0)->delete();
+	}
+
+	private function recordSql(): void
+	{
+		$this->sql = [];
+		if ($this->handler === null) {
+			$this->handler = function ($sender, $param) {
+				$this->sql[] = $param->getCommand()->getText();
+			};
+			TActiveRecordManager::getInstance()->getRecordGateway()->OnCreateCommand[] = $this->handler;
+		}
+	}
+
+	/** @return string[] the values of one property, sorted. */
+	private function sorted(iterable $records, string $property): array
+	{
+		$values = [];
+		foreach ($records as $record) {
+			$values[] = $record->$property;
+		}
+		sort($values);
+		return $values;
+	}
+
+	/** @return RelTeamRecord[] team_id => team */
+	private function byTeam(array $teams): array
+	{
+		$result = [];
+		foreach ($teams as $team) {
+			$result[$team->team_id] = $team;
+		}
+		return $result;
+	}
+
+	public function test_lazy_read_loads_a_has_many_relation()
+	{
+		$team = RelTeamRecord::finder()->findByPk(1);
+
+		$this->assertSame(['ann', 'ben'], $this->sorted($team->players, 'player_name'));
+		$this->assertContainsOnlyInstancesOf(RelPlayerRecord::class, $team->players);
+		$this->assertSame([], RelTeamRecord::finder()->findByPk(3)->players);
+	}
+
+	public function test_finder_with_loads_has_many_for_every_result()
+	{
+		$this->recordSql();
+		$teams = $this->byTeam(RelTeamRecord::finder()->withPlayers()->findAll());
+
+		$this->assertCount(2, $this->sql);
+		$this->assertCount(3, $teams);
+		$this->assertSame(['ann', 'ben'], $this->sorted($teams[1]->players, 'player_name'));
+		$this->assertSame(['cat'], $this->sorted($teams[2]->players, 'player_name'));
+		$this->assertSame([], $teams[3]->players);
+	}
+
+	public function test_finder_with_loads_belongs_to_has_one_and_many_to_many()
+	{
+		$players = [];
+		foreach (RelPlayerRecord::finder()->withTeam()->withProfile()->withSkills()->findAll() as $player) {
+			$players[$player->player_id] = $player;
+		}
+
+		$this->assertCount(4, $players);
+		$this->assertSame('reds', $players[1]->team->team_name);
+		$this->assertSame('reds', $players[2]->team->team_name);
+		$this->assertSame('blues', $players[3]->team->team_name);
+		$this->assertNull($players[4]->team);
+		$this->assertSame('captain', $players[1]->profile->bio);
+		$this->assertNull($players[2]->profile);
+		$this->assertSame(['pass', 'shoot'], $this->sorted($players[1]->skills, 'skill_name'));
+		$this->assertSame([], $players[2]->skills);
+		$this->assertSame(['shoot'], $this->sorted($players[3]->skills, 'skill_name'));
+		$this->assertSame([], $players[4]->skills);
+	}
+
+	public function test_many_to_many_loads_from_both_sides()
+	{
+		$skills = [];
+		foreach (RelSkillRecord::finder()->withPlayers()->findAll() as $skill) {
+			$skills[$skill->skill_id] = $skill;
+		}
+
+		$this->assertSame(['ann'], $this->sorted($skills[1]->players, 'player_name'));
+		$this->assertSame(['ann', 'cat'], $this->sorted($skills[2]->players, 'player_name'));
+		$this->assertSame([], $skills[3]->players);
+	}
+
+	public function test_query_with_loads_each_relation_with_one_query()
+	{
+		$this->recordSql();
+		$teams = RelTeamRecord::query()->orderBy('team_id')->with('players')->all();
+
+		$this->assertCount(2, $this->sql);
+		$this->assertSame([1, 2, 3], array_map(fn ($team) => $team->team_id, $teams));
+		$this->assertSame(['ann', 'ben'], $this->sorted($teams[0]->players, 'player_name'));
+		$this->assertSame(['cat'], $this->sorted($teams[1]->players, 'player_name'));
+		$this->assertSame([], $teams[2]->players);
+
+		$player = RelPlayerRecord::query()->where('player_id', 1)->with('team', 'profile', 'skills')->one();
+		$this->assertSame('reds', $player->team->team_name);
+		$this->assertSame('captain', $player->profile->bio);
+		$this->assertSame(['pass', 'shoot'], $this->sorted($player->skills, 'skill_name'));
+	}
+
+	public function test_query_with_follows_a_nested_path()
+	{
+		$this->recordSql();
+		$teams = RelTeamRecord::query()->orderBy('team_id')->with('players.skills')->all();
+
+		$this->assertCount(3, $this->sql);
+		$skills = [];
+		foreach ($teams[0]->players as $player) {
+			$skills[$player->player_name] = $this->sorted($player->skills, 'skill_name');
+		}
+		$this->assertSame(['pass', 'shoot'], $skills['ann']);
+		$this->assertSame([], $skills['ben']);
+		$this->assertSame(['shoot'], $this->sorted($teams[1]->players[0]->skills, 'skill_name'));
+
+		$player = RelPlayerRecord::query()->where('player_id', 3)->with('team.players')->one();
+		$this->assertSame(['cat'], $this->sorted($player->team->players, 'player_name'));
+	}
+
+	public function test_query_with_refines_the_related_query()
+	{
+		$teams = RelTeamRecord::query()->orderBy('team_id')->with([
+			'players' => fn (TActiveRecordQuery $q) => $q->where('score', '>', 10)->orderBy('player_name', 'desc'),
+			'activePlayers' => fn (TActiveRecordQuery $q) => $q->where('player_name', '<>', 'ann'),
+		])->all();
+
+		$this->assertSame(['ben'], $this->sorted($teams[0]->players, 'player_name'));
+		$this->assertSame(['cat'], $this->sorted($teams[1]->players, 'player_name'));
+		$this->assertSame([], $teams[0]->activePlayers);
+		$this->assertSame(['cat'], $this->sorted($teams[1]->activePlayers, 'player_name'));
+	}
+
+	public function test_declared_condition_applies_to_eager_loading_and_to_the_query()
+	{
+		$teams = RelTeamRecord::query()->orderBy('team_id')->with('activePlayers')->all();
+		$this->assertSame(['ann'], $this->sorted($teams[0]->activePlayers, 'player_name'));
+
+		$team = RelTeamRecord::finder()->findByPk(1);
+		$this->assertSame(['ann'], $this->sorted($team->activePlayers()->all(), 'player_name'));
+		$this->assertSame(1, $team->activePlayers()->count());
+		$this->assertFalse($team->activePlayers()->where('player_name', 'ben')->exists());
+	}
+
+	public function test_has_many_as_a_query()
+	{
+		$team = RelTeamRecord::finder()->findByPk(1);
+
+		$this->assertSame(['ben', 'ann'], array_map(fn ($p) => $p->player_name, $team->players()->orderBy('player_name', 'desc')->all()));
+		$this->assertSame(['ben'], $this->sorted($team->players()->where('is_active', 0)->all(), 'player_name'));
+		$this->assertSame('ben', $team->players()->orderBy('score', 'desc')->limit(1)->one()->player_name);
+		$this->assertSame(2, $team->getRelationQuery('players')->count());
+		$this->assertEquals(30, $team->players()->sum('score'));
+		$this->assertSame(0, RelTeamRecord::finder()->findByPk(3)->players()->count());
+		$this->assertSame([], (new RelTeamRecord())->players()->all());
+	}
+
+	public function test_belongs_to_and_has_one_as_queries()
+	{
+		$ann = RelPlayerRecord::finder()->findByPk(1);
+		$dan = RelPlayerRecord::finder()->findByPk(4);
+
+		$this->assertSame('reds', $ann->team()->one()->team_name);
+		$this->assertSame('captain', $ann->profile()->one()->bio);
+		$this->assertTrue($ann->team()->where('team_name', 'reds')->exists());
+		$this->assertFalse($ann->team()->where('team_name', 'blues')->exists());
+		$this->assertNull($dan->team()->one());
+		$this->assertSame(0, $dan->team()->count());
+		$this->assertNull($dan->profile()->one());
+	}
+
+	public function test_many_to_many_as_a_query()
+	{
+		$ann = RelPlayerRecord::finder()->findByPk(1);
+
+		$this->assertSame(['shoot', 'pass'], array_map(fn ($s) => $s->skill_name, $ann->skills()->orderBy('skill_name', 'desc')->all()));
+		$this->assertSame(['shoot'], $this->sorted($ann->skills()->where('skill_name', 'LIKE', 's%')->all(), 'skill_name'));
+		$this->assertSame('pass', $ann->skills()->orderBy('skill_name')->limit(1)->one()->skill_name);
+		$this->assertSame(['shoot'], array_map(fn ($s) => $s->skill_name, $ann->skills()->orderBy('skill_name')->limit(1)->offset(1)->all()));
+		$this->assertSame(2, $ann->skills()->count());
+		$this->assertSame(0, RelPlayerRecord::finder()->findByPk(2)->skills()->count());
+
+		$shoot = RelSkillRecord::finder()->findByPk(2);
+		$this->assertSame(['ann', 'cat'], $this->sorted($shoot->players()->all(), 'player_name'));
+		$this->assertSame(['cat'], $this->sorted($shoot->players()->where('score', '>', 10)->all(), 'player_name'));
+	}
+}

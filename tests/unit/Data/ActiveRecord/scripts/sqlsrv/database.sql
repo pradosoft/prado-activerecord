@@ -125,3 +125,60 @@ CREATE TABLE cast_items (
   PRIMARY KEY (item_id)
 );
 GO
+
+DROP TABLE IF EXISTS rel_player_skills;
+GO
+
+DROP TABLE IF EXISTS rel_profiles;
+GO
+
+DROP TABLE IF EXISTS rel_players;
+GO
+
+DROP TABLE IF EXISTS rel_skills;
+GO
+
+DROP TABLE IF EXISTS rel_teams;
+GO
+
+CREATE TABLE rel_teams (
+  team_id INT NOT NULL,
+  team_name VARCHAR(20) NOT NULL,
+  PRIMARY KEY (team_id)
+);
+GO
+
+CREATE TABLE rel_skills (
+  skill_id INT NOT NULL,
+  skill_name VARCHAR(20) NOT NULL,
+  PRIMARY KEY (skill_id)
+);
+GO
+
+CREATE TABLE rel_players (
+  player_id INT NOT NULL,
+  team_id INT NULL,
+  player_name VARCHAR(20) NOT NULL,
+  is_active INT NOT NULL DEFAULT 1,
+  score INT NULL,
+  PRIMARY KEY (player_id),
+  CONSTRAINT fk_rel_players_team FOREIGN KEY (team_id) REFERENCES rel_teams (team_id)
+);
+GO
+
+CREATE TABLE rel_profiles (
+  player_id INT NOT NULL,
+  bio VARCHAR(50) NULL,
+  PRIMARY KEY (player_id),
+  CONSTRAINT fk_rel_profiles_player FOREIGN KEY (player_id) REFERENCES rel_players (player_id)
+);
+GO
+
+CREATE TABLE rel_player_skills (
+  player_id INT NOT NULL,
+  skill_id INT NOT NULL,
+  PRIMARY KEY (player_id, skill_id),
+  CONSTRAINT fk_rel_ps_player FOREIGN KEY (player_id) REFERENCES rel_players (player_id),
+  CONSTRAINT fk_rel_ps_skill FOREIGN KEY (skill_id) REFERENCES rel_skills (skill_id)
+);
+GO

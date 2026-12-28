@@ -352,6 +352,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$srcProps = array_keys($sourceKeys);
 		$collections = [];
 		foreach ($this->getCommandBuilder()->onExecuteCommand($command, $command->query()) as $row) {
+			$row = $this->matchRowKeys($row, $srcProps);
 			$hash = $this->getObjectHash($row, $srcProps);
 			foreach ($srcProps as $column) {
 				unset($row[$column]);
@@ -360,6 +361,32 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 			$collections[$hash][] = $obj;
 		}
 		$this->setResultCollection($results, $collections, array_values($sourceKeys));
+	}
+
+	/**
+	 * Renames the keys of a result row that differ from the given column names by
+	 * case only. Firebird, Oracle, and IBM DB2 return unquoted identifiers in upper
+	 * case, and their metadata names the columns in lower case.
+	 * @param array $row column name => value.
+	 * @param string[] $columns the column names as the metadata holds them.
+	 * @return array the row, with each of the columns under its metadata name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function matchRowKeys(array $row, array $columns): array
+	{
+		foreach ($columns as $column) {
+			if (array_key_exists($column, $row)) {
+				continue;
+			}
+			foreach ($row as $key => $value) {
+				if (strcasecmp((string) $key, $column) === 0) {
+					unset($row[$key]);
+					$row[$column] = $value;
+					break;
+				}
+			}
+		}
+		return $row;
 	}
 
 	/**
