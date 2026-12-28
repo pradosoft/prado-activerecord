@@ -36,7 +36,7 @@ use Prado\Data\DataGateway\TSqlCriteria;
  * ```
  *
  * A column is named by its property or by its column name. The query writes the
- * quoted column name with the table name into the SQL. Every value is bound as a
+ * quoted column name into the SQL. Every value is bound as a
  * parameter. A value passes through the cast of its property, so an enum case, a
  * `DateTimeInterface`, or a value object compares in its database form.
  *
@@ -769,12 +769,12 @@ class TActiveRecordQuery
 
 	/**
 	 * @param string $name a property name or a column name.
-	 * @return string the quoted column name with the table name.
+	 * @return string the quoted column name. It carries no table name, because the
+	 *   Oracle command builder gives the table an alias in a query with a limit.
 	 */
 	protected function getColumnSql(string $name): string
 	{
-		$tableInfo = $this->getTableInfo();
-		return $tableInfo->getTableFullName() . '.' . $tableInfo->getColumn($this->getColumnName($name))->getColumnName();
+		return $this->getTableInfo()->getColumn($this->getColumnName($name))->getColumnName();
 	}
 
 	/**

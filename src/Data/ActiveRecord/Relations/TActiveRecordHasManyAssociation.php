@@ -630,9 +630,16 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	}
 
 	/**
-	 * Adds the condition that selects the related rows of the source record: an
-	 * `EXISTS` subquery over the association table that matches the related row and
-	 * the key of the source record.
+	 * Adds the condition that selects the related rows of the source record through
+	 * the association table.
+	 *
+	 * | Key to the related table | Condition |
+	 * |---|---|
+	 * | one column | `key IN (SELECT association column ... WHERE source key = ?)` |
+	 * | several columns | `EXISTS (SELECT 1 ... WHERE the keys match AND source key = ?)` |
+	 *
+	 * The `EXISTS` form names the related table. The Oracle command builder gives the
+	 * table an alias in a query with a limit, so that form takes no limit on Oracle.
 	 * @param TActiveRecordQuery $query the query over the related record class.
 	 * @throws TActiveRecordException when the association table is schemaless (`ar_query_relation_schemaless`).
 	 * @since 2.0.0 of prado-activerecord
@@ -652,14 +659,15 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$refTable = $refInfo->getTableFullName();
 		$fkTable = $fkInfo->getTableFullName();
 		$associationColumns = $this->getAssociationColumns();
-		$conditions = [];
+		$refFields = [];
+		$fkFields = [];
 		$i = 0;
 		foreach ($foreignKeys as $ref => $fk) {
-			$refField = $refInfo->getColumn(count($associationColumns) > 0 ? $associationColumns[$i++] : $ref)->getColumnName();
-			$fkField = $fkInfo->getColumn($fk)->getColumnName();
-			$conditions[] = "{$fkTable}.{$fkField} = {$refTable}.{$refField}";
+			$refFields[] = $refTable . '.' . $refInfo->getColumn(count($associationColumns) > 0 ? $associationColumns[$i++] : $ref)->getColumnName();
+			$fkFields[] = $fkInfo->getColumn($fk)->getColumnName();
 		}
 		$source = $this->getSourceRecord();
+		$conditions = [];
 		$values = [];
 		foreach ($sourceKeys as $ref => $sourceColumn) {
 			if (($value = $source->getColumnValue($sourceColumn)) === null) {
@@ -669,7 +677,15 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 			$conditions[] = $refTable . '.' . $refInfo->getColumn($ref)->getColumnName() . ' = ?';
 			$values[] = $value;
 		}
-		$query->whereRaw('EXISTS (SELECT 1 FROM ' . $refTable . ' WHERE ' . implode(' AND ', $conditions) . ')', $values);
+		if (count($fkFields) === 1) {
+			$sql = "{$fkFields[0]} IN (SELECT {$refFields[0]} FROM {$refTable} WHERE " . implode(' AND ', $conditions) . ')';
+		} else {
+			foreach ($fkFields as $n => $fkField) {
+				$conditions[] = "{$fkTable}.{$fkField} = {$refFields[$n]}";
+			}
+			$sql = "EXISTS (SELECT 1 FROM {$refTable} WHERE " . implode(' AND ', $conditions) . ')';
+		}
+		$query->whereRaw($sql, $values);
 	}
 
 	/**

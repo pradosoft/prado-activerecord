@@ -35,12 +35,12 @@ $total = $active->count();
 
 ## Column Names
 
-A column argument is a property name or a column name, without regard to case. The query resolves it to a column of the table and writes the quoted column name with the table name.
+A column argument is a property name or a column name, without regard to case. The query resolves it to a column of the table and writes the quoted column name.
 
 | Record class | Argument | SQL |
 |---|---|---|
-| `#[TRecordColumn('email_address')] public string $email;` | `'email'` or `'email_address'` | `"users"."email_address"` |
-| `public $username;` | `'username'` | `"users"."username"` |
+| `#[TRecordColumn('email_address')] public string $email;` | `'email'` or `'email_address'` | `"email_address"` |
+| `public $username;` | `'username'` | `"username"` |
 
 A name that is neither throws `TActiveRecordException` (`ar_query_unknown_column`). A column argument never reaches the SQL as text.
 
@@ -182,11 +182,12 @@ $best = $team->getRelationQuery('players')->max('score');
 |---|---|
 | `HAS_MANY`, `HAS_ONE` | the foreign key columns of the related table equal the key of the record |
 | `BELONGS_TO` | the key of the related table equals the foreign key columns of the record |
-| `MANY_TO_MANY` | `EXISTS` over the association table, matching the related row and the key of the record |
+| `MANY_TO_MANY` | the key of the related table is `IN` the association rows of the record; `EXISTS` over the association table for a key of several columns |
 
 - The query holds the condition, ordering, and limit the relation declares.
 - The query reads the database on every run. It does not read or assign the relation property.
 - A record whose key holds a `null`, such as a new record, selects no row.
+- A `MANY_TO_MANY` query whose related key has several columns takes no limit on Oracle, because the `EXISTS` condition names the related table and the Oracle command builder gives the table an alias in a query with a limit.
 - A `MANY_TO_MANY` relation over a schemaless association table throws `ar_query_relation_schemaless`.
 - PHPStan and IDEs read the method from a `@method` tag on the record class: `@method TActiveRecordQuery<PlayerRecord> players()`.
 

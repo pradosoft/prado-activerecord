@@ -184,7 +184,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 	{
 		$query = QryPlayer::query()->where('name', 'ann')->where('score', '>=', 10);
 
-		$this->assertSame('"qry_player"."name" = :arq1 AND "qry_player"."score" >= :arq2', $query->getCondition());
+		$this->assertSame('"name" = :arq1 AND "score" >= :arq2', $query->getCondition());
 		$this->assertSame([':arq1' => 'ann', ':arq2' => 10], $query->getParameters());
 		$this->assertSame(['ann'], $this->names($query->all()));
 	}
@@ -199,9 +199,9 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 
 	public function testWhere_resolvesPropertyAndColumnNames()
 	{
-		$this->assertSame('"qry_team"."team_name" = :arq1', QryTeam::query()->where('name', 'reds')->getCondition());
-		$this->assertSame('"qry_team"."team_name" = :arq1', QryTeam::query()->where('team_name', 'reds')->getCondition());
-		$this->assertSame('"qry_team"."team_name" = :arq1', QryTeam::query()->where('TEAM_NAME', 'reds')->getCondition());
+		$this->assertSame('"team_name" = :arq1', QryTeam::query()->where('name', 'reds')->getCondition());
+		$this->assertSame('"team_name" = :arq1', QryTeam::query()->where('team_name', 'reds')->getCondition());
+		$this->assertSame('"team_name" = :arq1', QryTeam::query()->where('TEAM_NAME', 'reds')->getCondition());
 		$this->assertSame(1, QryTeam::query()->where('name', 'reds')->one()->id);
 	}
 
@@ -240,10 +240,10 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$isNull = QryPlayer::query()->where('team_id', null);
 		$isNotNull = QryPlayer::query()->where('team_id', '<>', null);
 
-		$this->assertSame('"qry_player"."team_id" IS NULL', $isNull->getCondition());
+		$this->assertSame('"team_id" IS NULL', $isNull->getCondition());
 		$this->assertSame([], $isNull->getParameters());
 		$this->assertSame(['dan?'], $this->names($isNull->all()));
-		$this->assertSame('"qry_player"."team_id" IS NOT NULL', $isNotNull->getCondition());
+		$this->assertSame('"team_id" IS NOT NULL', $isNotNull->getCondition());
 		$this->assertSame(3, $isNotNull->count());
 		$this->assertSame(1, QryPlayer::query()->whereNull('score')->count());
 		$this->assertSame(3, QryPlayer::query()->whereNotNull('score')->count());
@@ -255,7 +255,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 	{
 		$query = QryPlayer::query()->where(['team_id' => 1, 'active' => true]);
 
-		$this->assertSame('("qry_player"."team_id" = :arq1 AND "qry_player"."active" = :arq2)', $query->getCondition());
+		$this->assertSame('("team_id" = :arq1 AND "active" = :arq2)', $query->getCondition());
 		$this->assertSame(['ann'], $this->names($query->all()));
 		$this->assertSame(['dan?'], $this->names(QryPlayer::query()->where(['team_id' => null, 'active' => 1])->all()));
 		$this->assertSame('', QryPlayer::query()->where([])->getCondition());
@@ -266,7 +266,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$query = QryPlayer::query()->where('team_id', 1)->where('active', true)->orWhere('name', 'cat')->orWhere('name', 'dan?');
 
 		$this->assertSame(
-			'("qry_player"."team_id" = :arq1 AND "qry_player"."active" = :arq2) OR "qry_player"."name" = :arq3 OR "qry_player"."name" = :arq4',
+			'("team_id" = :arq1 AND "active" = :arq2) OR "name" = :arq3 OR "name" = :arq4',
 			$query->getCondition()
 		);
 		$this->assertSame(['ann', 'cat', 'dan?'], $this->names($query->orderBy('id')->all()));
@@ -282,7 +282,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 			->where(fn (TActiveRecordQuery $q) => $q->where('name', 'ann')->orWhere('score', '>', 25));
 
 		$this->assertSame(
-			'"qry_player"."active" = :arq1 AND ("qry_player"."name" = :arq2 OR "qry_player"."score" > :arq3)',
+			'"active" = :arq1 AND ("name" = :arq2 OR "score" > :arq3)',
 			$query->getCondition()
 		);
 		$this->assertSame([':arq1' => true, ':arq2' => 'ann', ':arq3' => 25], $query->getParameters());
@@ -300,7 +300,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 	{
 		$query = QryPlayer::query()->whereIn('id', [1, 3]);
 
-		$this->assertSame('"qry_player"."id" IN (:arq1, :arq2)', $query->getCondition());
+		$this->assertSame('"id" IN (:arq1, :arq2)', $query->getCondition());
 		$this->assertSame(['ann', 'cat'], $this->names($query->orderBy('id')->all()));
 		$this->assertSame(['ben', 'dan?'], $this->names(QryPlayer::query()->whereNotIn('id', [1, 3])->orderBy('id')->all()));
 		$this->assertSame(['ann', 'ben'], $this->names(QryPlayer::query()->where('id', 1)->orWhereIn('name', ['ben'])->orderBy('id')->all()));
@@ -333,7 +333,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 	{
 		$query = QryPlayer::query()->whereBetween('score', 10, 20);
 
-		$this->assertSame('"qry_player"."score" BETWEEN :arq1 AND :arq2', $query->getCondition());
+		$this->assertSame('"score" BETWEEN :arq1 AND :arq2', $query->getCondition());
 		$this->assertSame(['ann', 'ben'], $this->names($query->orderBy('id')->all()));
 		$this->assertSame(3, QryPlayer::query()->where('name', 'cat')->orWhereBetween('score', 10, 20)->count());
 	}
@@ -461,7 +461,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals(20, $query->avg('score'));
 		$this->assertEquals(10, $query->min('score'));
 		$this->assertEquals(30, $query->max('score'));
-		$this->assertStringContainsString('MAX("qry_player"."score")', end($this->sql));
+		$this->assertStringContainsString('MAX("score")', end($this->sql));
 		$this->assertNull(QryPlayer::query()->where('id', 99)->max('score'));
 		$this->assertEquals(1950, QryTeam::query()->max('founded'));
 	}
@@ -494,7 +494,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$criteria = QryPlayer::query()->where('team_id', 1)->orderBy('name', 'desc')->limit(1)->toCriteria();
 
 		$this->assertInstanceOf(TActiveRecordCriteria::class, $criteria);
-		$this->assertSame('"qry_player"."team_id" = :arq1', $criteria->getCondition());
+		$this->assertSame('"team_id" = :arq1', $criteria->getCondition());
 		$this->assertSame([':arq1' => 1], $criteria->getParameters()->toArray());
 		$this->assertSame(['name' => 'desc'], $criteria->getOrdersBy()->toArray());
 		$this->assertSame(1, $criteria->getLimit());
@@ -589,7 +589,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertInstanceOf(TActiveRecordQuery::class, $query);
 		$this->assertSame(QryPlayer::finder(), $query->getRecordFinder());
-		$this->assertSame('"qry_player"."team_id" = :arq1', $query->getCondition());
+		$this->assertSame('"team_id" = :arq1', $query->getCondition());
 		$this->assertSame(['ben', 'ann'], $this->names($query->orderBy('name', 'desc')->all()));
 		$this->assertSame(['ben'], $this->names($team->players()->where('active', false)->all()));
 		$this->assertSame(2, $team->getRelationQuery('players')->count());
@@ -602,7 +602,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$team = QryTeam::finder()->findByPk(1);
 		$query = $team->activePlayers();
 
-		$this->assertSame('"qry_player"."team_id" = :arq1 AND (active = :arq2)', $query->getCondition());
+		$this->assertSame('"team_id" = :arq1 AND (active = :arq2)', $query->getCondition());
 		$this->assertSame([':arq1' => 1, ':arq2' => 1], $query->getParameters());
 		$this->assertSame(['ann'], $this->names($query->all()));
 		$this->assertFalse($team->activePlayers()->where('name', 'ben')->exists());
@@ -626,7 +626,7 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$query = $ann->skills();
 
 		$this->assertSame(
-			'(EXISTS (SELECT 1 FROM "qry_player_skill" WHERE "qry_skill"."id" = "qry_player_skill"."skill_id" AND "qry_player_skill"."player_id" = :arq1))',
+			'("id" IN (SELECT "qry_player_skill"."skill_id" FROM "qry_player_skill" WHERE "qry_player_skill"."player_id" = :arq1))',
 			$query->getCondition()
 		);
 		$this->assertSame(['shoot', 'pass'], $this->names($query->orderBy('name', 'desc')->all()));
