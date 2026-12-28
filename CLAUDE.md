@@ -72,6 +72,7 @@ src/
 │   ├── TActiveRecordManager.php      — singleton: connection, cache, gateway, InvalidFinderResult
 │   ├── TActiveRecordGateway.php      — SQL execution over TDataGatewayCommand; table info cache
 │   ├── TActiveRecordCriteria.php     — Condition, Parameters, OrdersBy, Limit, Offset
+│   ├── TActiveRecordQuery.php        — fluent query: where forms, orderBy, limit, with(), all/one/count/aggregates/delete, toCriteria
 │   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
 │   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany
 │   ├── Casts/                        — IRecordCast and TEnumCast, TDateTimeCast, TJsonCast: database value ↔ property value

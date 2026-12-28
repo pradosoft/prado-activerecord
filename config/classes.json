@@ -44,5 +44,6 @@
 	"TActiveRecordGateway": "Prado\\Data\\ActiveRecord\\TActiveRecordGateway",
 	"TActiveRecordInvalidFinderResult": "Prado\\Data\\ActiveRecord\\TActiveRecordInvalidFinderResult",
 	"TActiveRecordManager": "Prado\\Data\\ActiveRecord\\TActiveRecordManager",
+	"TActiveRecordQuery": "Prado\\Data\\ActiveRecord\\TActiveRecordQuery",
 	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction"
 }

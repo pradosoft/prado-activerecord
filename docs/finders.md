@@ -241,5 +241,6 @@ $rows = $finder->findAll($criteria);
 ## See Also
 
 - [Record Classes](records.md): primary keys, `InvalidFinderResult`
+- [Queries](queries.md): conditions built from method calls with bound values
 - [Relations](relations.md): `with<Relation>()` on top of any finder
 - [Events](events.md): inspecting the SQL a finder runs

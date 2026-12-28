@@ -15,6 +15,7 @@ namespace Prado\Data\ActiveRecord\Relations;
  */
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\TActiveRecord;
+use Prado\Data\ActiveRecord\TActiveRecordQuery;
 use Prado\Data\Common\IDataSchemalessTableInfo;
 use Prado\Data\Common\IDbCommandBuilder;
 use Prado\Prado;
@@ -626,6 +627,49 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$joinCondition = implode(' AND ', $joins);
 		$index = $this->getCommandBuilder()->getIndexKeyCondition($refInfo, array_keys($sourceKeys), $indexValues);
 		return "INNER JOIN {$refTable} ON ({$joinCondition}) AND {$index}";
+	}
+
+	/**
+	 * Adds the condition that selects the related rows of the source record: an
+	 * `EXISTS` subquery over the association table that matches the related row and
+	 * the key of the source record.
+	 * @param TActiveRecordQuery $query the query over the related record class.
+	 * @throws TActiveRecordException when the association table is schemaless (`ar_query_relation_schemaless`).
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function applyQueryKeys(TActiveRecordQuery $query): void
+	{
+		$refInfo = $this->getAssociationTable();
+		if ($this->getIsSchemalessAssociation()) {
+			throw new TActiveRecordException(
+				'ar_query_relation_schemaless',
+				$this->getContext()->getProperty(),
+				$this->getSourceRecord()::class
+			);
+		}
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$fkInfo = $this->getForeignTable();
+		$refTable = $refInfo->getTableFullName();
+		$fkTable = $fkInfo->getTableFullName();
+		$associationColumns = $this->getAssociationColumns();
+		$conditions = [];
+		$i = 0;
+		foreach ($foreignKeys as $ref => $fk) {
+			$refField = $refInfo->getColumn(count($associationColumns) > 0 ? $associationColumns[$i++] : $ref)->getColumnName();
+			$fkField = $fkInfo->getColumn($fk)->getColumnName();
+			$conditions[] = "{$fkTable}.{$fkField} = {$refTable}.{$refField}";
+		}
+		$source = $this->getSourceRecord();
+		$values = [];
+		foreach ($sourceKeys as $ref => $sourceColumn) {
+			if (($value = $source->getColumnValue($sourceColumn)) === null) {
+				$query->whereRaw('1=0');
+				return;
+			}
+			$conditions[] = $refTable . '.' . $refInfo->getColumn($ref)->getColumnName() . ' = ?';
+			$values[] = $value;
+		}
+		$query->whereRaw('EXISTS (SELECT 1 FROM ' . $refTable . ' WHERE ' . implode(' AND ', $conditions) . ')', $values);
 	}
 
 	/**

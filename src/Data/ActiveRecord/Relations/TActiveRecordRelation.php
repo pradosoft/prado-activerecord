@@ -15,6 +15,7 @@ namespace Prado\Data\ActiveRecord\Relations;
  */
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\TActiveRecord;
+use Prado\Data\ActiveRecord\TActiveRecordQuery;
 use Prado\Data\DataGateway\TSqlCriteria;
 use Prado\Prado;
 
@@ -191,6 +192,62 @@ abstract class TActiveRecordRelation
 	{
 		$this->collectForeignObjects($obj);
 		return true;
+	}
+
+	/**
+	 * Returns the related rows of the source record as a query. The query selects
+	 * the rows of the related class whose key matches the source record, with the
+	 * condition, ordering, limit, and offset of this relation's criteria. A source
+	 * record whose key holds a null selects no row.
+	 * ```php
+	 * $open = $team->getRelationQuery('players')->where('active', true)->orderBy('name')->all();
+	 * ```
+	 * @return TActiveRecordQuery the query over the related record class.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function createQuery(): TActiveRecordQuery
+	{
+		$query = new TActiveRecordQuery($this->getContext()->getForeignRecordFinder());
+		$this->applyQueryKeys($query);
+		$criteria = $this->getCriteria();
+		if ($criteria instanceof TSqlCriteria) {
+			$query->whereRaw((string) $criteria->getCondition(), $criteria->getParameters()->toArray());
+			$query->orderBy($criteria->getOrdersBy()->toArray());
+			$limit = $criteria->getLimit();
+			$offset = $criteria->getOffset();
+			$query->limit($limit !== null && (int) $limit >= 0 ? (int) $limit : null);
+			$query->offset($offset !== null && (int) $offset >= 0 ? (int) $offset : null);
+		}
+		return $query;
+	}
+
+	/**
+	 * @return array<string, string> column of the related table => column of the source
+	 *   record that holds its value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getQueryKeys(): array
+	{
+		return $this->getRelationForeignKeys();
+	}
+
+	/**
+	 * Adds the condition that selects the related rows of the source record.
+	 * @param TActiveRecordQuery $query the query over the related record class.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function applyQueryKeys(TActiveRecordQuery $query): void
+	{
+		$source = $this->getSourceRecord();
+		$values = [];
+		foreach ($this->getQueryKeys() as $field => $sourceColumn) {
+			if (($value = $source->getColumnValue($sourceColumn)) === null) {
+				$query->whereRaw('1=0');
+				return;
+			}
+			$values[$field] = $value;
+		}
+		$query->where($values);
 	}
 
 	/**

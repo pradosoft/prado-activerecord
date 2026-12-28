@@ -168,7 +168,9 @@ $criteria->OrdersBy['age'] = 'desc';
 $teams = TeamRecord::finder()->withPlayers($criteria)->findAll();
 ```
 
-Indexes 3 and 4 of the `$RELATIONS` entry are the condition and parameters used when the relation loads lazily. A `with<Relation>()` call replaces them with its own arguments; with no arguments it loads without a condition.
+Indexes 3 and 4 of the `$RELATIONS` entry are the condition and parameters used when the relation loads lazily. A `with<Relation>()` call replaces them with its own arguments; with no arguments it uses them.
+
+`TActiveRecordQuery::with()` loads relations for a query, follows nested paths such as `'players.skills'`, and refines a related query with a function. `$record->players()` returns the related rows of one record as a query. See [Queries](queries.md#eager-loading).
 
 ---
 
@@ -330,5 +332,6 @@ All classes live in `Prado\Data\ActiveRecord\Relations`.
 ## See Also
 
 - [Finders](finders.md): the finder methods that `with<Relation>()` wraps
+- [Queries](queries.md): `with()`, nested eager loading, and relations as queries
 - [Record Classes](records.md): declared properties and `__get()`
 - [Events](events.md): the commands relation queries raise

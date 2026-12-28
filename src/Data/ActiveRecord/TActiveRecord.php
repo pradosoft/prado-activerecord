@@ -585,6 +585,42 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Returns a query over the table of the called record class. The query runs on
+	 * the finder of the class ({@see finder()}).
+	 * ```php
+	 * $admins = UserRecord::query()->where('level', '>=', 5)->orderBy('username')->all();
+	 * ```
+	 * @return TActiveRecordQuery<static> the query.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public static function query(): TActiveRecordQuery
+	{
+		return new TActiveRecordQuery(static::finder());
+	}
+
+	/**
+	 * Returns the related rows of this record as a query, which adds conditions, an
+	 * ordering, and a limit before it runs. A call of a method named as the relation
+	 * returns the same query.
+	 * ```php
+	 * $recent = $user->getRelationQuery('orders')->where('placed', '>', $since)->all();
+	 * $recent = $user->orders()->where('placed', '>', $since)->all();
+	 * ```
+	 * The query holds the condition the relation declares. It reads the database on
+	 * every run and does not assign the relation property.
+	 * @param string $name the relation name.
+	 * @throws TActiveRecordException when the class declares no such relation.
+	 * @return TActiveRecordQuery<TActiveRecord> the query over the related record class.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getRelationQuery(string $name): TActiveRecordQuery
+	{
+		$definition = $this->getRecordRelation($name);
+		$context = new TActiveRecordRelationContext($this, $definition[0] ?? $name, $definition[1] ?? null);
+		return $context->getRelationHandler()->createQuery();
+	}
+
+	/**
 	 * Gets the record manager for this object, the default is to call
 	 * TActiveRecordManager::getInstance().
 	 * @return TActiveRecordManager default active record manager.
@@ -1138,6 +1174,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * $finder->deleteAll('Name = ?', $name);
 	 * $finder->deleteByName($name);
 	 * ```
+	 * A method named as a relation returns the related rows as a query
+	 * ({@see getRelationQuery()}).
 	 * @param mixed $method
 	 * @param mixed $args
 	 * @return mixed single record if method name starts with "findBy", 0 or more records
@@ -1163,6 +1201,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$condition = ($method[11] ?? '') === '_' ? substr($method, 12) : substr($method, 11);
 		} elseif (strncasecmp($method, 'dy', 2) === 0 || strncasecmp($method, 'fx', 2) === 0) {
 			return parent::__call($method, $args);
+		} elseif ($this->hasRecordRelation($method)) {
+			return $this->getRelationQuery($method);
 		} else {
 			if ($this->getInvalidFinderResult() == TActiveRecordInvalidFinderResult::Exception) {
 				throw new TActiveRecordException('ar_invalid_finder_method', $method);

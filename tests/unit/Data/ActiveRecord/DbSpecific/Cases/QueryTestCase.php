@@ -1,0 +1,184 @@
+<?php
+
+namespace Prado\Test\Unit\Data\ActiveRecord\DbSpecific\Cases;
+
+use DateTimeImmutable;
+use Prado\Data\ActiveRecord\TActiveRecordQuery;
+use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
+use Prado\Test\Unit\Data\ActiveRecord\Records\CastItemPriority;
+use Prado\Test\Unit\Data\ActiveRecord\Records\CastItemRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\CastItemStatus;
+
+/**
+ * Covers TActiveRecordQuery on a server: bound comparisons, NULL tests, IN lists,
+ * ranges, groups, raw conditions, values that pass through a cast, ordering with a
+ * limit and an offset, counts, aggregates, and delete. Each test writes the
+ * cast_items rows 941 to 945 and removes them.
+ */
+abstract class QueryTestCase extends ActiveRecordDbTestCase
+{
+	private const IDS = [941, 942, 943, 944, 945];
+
+	protected function getTestTables(): array
+	{
+		return ['cast_items'];
+	}
+
+	protected function getRecordClasses(): array
+	{
+		return [CastItemRecord::class];
+	}
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$this->removeItems();
+		$this->insertItem(941, 'alpha', CastItemStatus::Active, CastItemPriority::Low, '2024-01-10 08:00:00');
+		$this->insertItem(942, 'beta', CastItemStatus::Banned, CastItemPriority::High, '2024-02-10 08:00:00');
+		$this->insertItem(943, 'gamma', CastItemStatus::Active, CastItemPriority::High, '2024-03-10 08:00:00');
+		$this->insertItem(944, 'delta', CastItemStatus::Active, null, null);
+		$this->insertItem(945, "o'neil?", CastItemStatus::Banned, CastItemPriority::Low, '2024-05-10 08:00:00');
+	}
+
+	protected function tearDown(): void
+	{
+		$this->removeItems();
+		parent::tearDown();
+	}
+
+	private function insertItem(int $id, string $name, CastItemStatus $status, ?CastItemPriority $priority, ?string $created): void
+	{
+		$item = new CastItemRecord();
+		$item->id = $id;
+		$item->name = $name;
+		$item->status = $status;
+		if ($priority !== null) {
+			$item->priority = $priority;
+		}
+		if ($created !== null) {
+			$item->created = new DateTimeImmutable($created);
+		}
+		$this->assertTrue((bool) $item->save());
+	}
+
+	private function removeItems(): void
+	{
+		CastItemRecord::finder()->deleteByPk(self::IDS);
+	}
+
+	/** @return TActiveRecordQuery<CastItemRecord> a query over the rows of this case. */
+	private function query(): TActiveRecordQuery
+	{
+		return CastItemRecord::query()->whereBetween('id', 941, 945);
+	}
+
+	private function ids(TActiveRecordQuery $query): array
+	{
+		return array_map(fn ($item) => $item->id, $query->orderBy('id')->all());
+	}
+
+	public function test_comparisons_bind_their_values()
+	{
+		$this->assertSame([941], $this->ids($this->query()->where('name', 'alpha')));
+		$this->assertSame([945], $this->ids($this->query()->where('name', "o'neil?")));
+		$this->assertSame([], $this->ids($this->query()->where('name', "x' OR '1'='1")));
+		$this->assertSame([943, 944, 945], $this->ids($this->query()->where('id', '>', 942)));
+		$this->assertSame([941, 942], $this->ids($this->query()->where('id', '<=', 942)));
+		$this->assertSame([941, 943, 944, 945], $this->ids($this->query()->where('id', '<>', 942)));
+		$this->assertSame([942, 944], $this->ids($this->query()->where('name', 'LIKE', '%ta')));
+		$this->assertSame([941, 943, 945], $this->ids($this->query()->where('name', 'NOT LIKE', '%ta')));
+		$this->assertSame([942], $this->ids($this->query()->where(['name' => 'beta', 'id' => 942])));
+	}
+
+	public function test_null_compares_without_a_parameter()
+	{
+		$this->assertSame([944], $this->ids($this->query()->where('priority', null)));
+		$this->assertSame([944], $this->ids($this->query()->whereNull('created')));
+		$this->assertSame([941, 942, 943, 945], $this->ids($this->query()->whereNotNull('priority')));
+		$this->assertSame([941, 942, 943, 945], $this->ids($this->query()->where('created', '<>', null)));
+		$this->assertSame([944], $this->ids($this->query()->where(['priority' => null, 'name' => 'delta'])));
+	}
+
+	public function test_in_lists()
+	{
+		$this->assertSame([941, 943], $this->ids($this->query()->whereIn('id', [941, 943, 999])));
+		$this->assertSame([942, 944, 945], $this->ids($this->query()->whereNotIn('id', [941, 943])));
+		$this->assertSame([941, 942], $this->ids($this->query()->whereIn('name', ['alpha', 'beta'])));
+		$this->assertSame([], $this->ids($this->query()->whereIn('id', [])));
+		$this->assertSame(5, $this->query()->whereNotIn('id', [])->count());
+	}
+
+	public function test_in_list_longer_than_one_list()
+	{
+		$ids = range(1, TActiveRecordQuery::IN_LIST_SIZE + 200);
+
+		$this->assertSame(self::IDS, $this->ids($this->query()->whereIn('id', $ids)));
+		$this->assertSame(0, $this->query()->whereNotIn('id', $ids)->count());
+	}
+
+	public function test_groups_and_or()
+	{
+		$query = $this->query()
+			->where('status', CastItemStatus::Active)
+			->where(fn (TActiveRecordQuery $q) => $q->where('name', 'alpha')->orWhere('priority', CastItemPriority::High));
+		$this->assertSame([941, 943], $this->ids($query));
+
+		$this->assertSame([941, 942, 945], $this->ids($this->query()->where('name', 'alpha')->orWhere('status', CastItemStatus::Banned)));
+		$this->assertSame([941, 944], $this->ids($this->query()->where('name', 'alpha')->orWhereNull('priority')));
+	}
+
+	public function test_raw_condition_with_listed_and_named_values()
+	{
+		$this->assertSame([942, 943], $this->ids($this->query()->whereRaw('item_id > ? AND item_id < ?', [941, 944])));
+		$this->assertSame([945], $this->ids($this->query()->whereRaw("item_name = 'o''neil?' AND item_id > ?", [900])));
+		$this->assertSame([941, 945], $this->ids($this->query()->whereRaw('item_id = :first', [':first' => 941])->orWhereRaw('item_id = :last', ['last' => 945])));
+	}
+
+	public function test_values_pass_through_the_cast_of_the_property()
+	{
+		$this->assertSame([942, 945], $this->ids($this->query()->where('status', CastItemStatus::Banned)));
+		$this->assertSame([942, 943], $this->ids($this->query()->where('priority', CastItemPriority::High)));
+		$this->assertSame([941, 945], $this->ids($this->query()->whereIn('priority', [CastItemPriority::Low])));
+		$this->assertSame([943, 945], $this->ids($this->query()->where('created', '>', new DateTimeImmutable('2024-02-20 00:00:00'))));
+		$this->assertSame(
+			[942, 943],
+			$this->ids($this->query()->whereBetween('created', new DateTimeImmutable('2024-02-01 00:00:00'), new DateTimeImmutable('2024-04-01 00:00:00')))
+		);
+	}
+
+	public function test_ordering_limit_and_offset()
+	{
+		$names = fn (TActiveRecordQuery $query) => array_map(fn ($item) => $item->name, $query->all());
+
+		$this->assertSame(['gamma', 'delta', 'beta', 'alpha'], $names($this->query()->where('id', '<', 945)->orderBy('name', 'desc')));
+		$this->assertSame(['gamma', 'delta'], $names($this->query()->where('id', '<', 945)->orderBy('name', 'desc')->limit(2)));
+		$this->assertSame(['delta', 'beta'], $names($this->query()->where('id', '<', 945)->orderBy('name', 'desc')->limit(2)->offset(1)));
+		$this->assertSame([945, 942, 943, 941], array_map(
+			fn ($item) => $item->id,
+			$this->query()->whereNotNull('priority')->orderBy(['status' => 'desc', 'id' => 'desc'])->all()
+		));
+		$this->assertSame('gamma', $this->query()->orderBy('id', 'desc')->where('status', CastItemStatus::Active)->where('priority', '<>', null)->one()->name);
+		$this->assertNull($this->query()->where('name', 'none')->one());
+	}
+
+	public function test_count_exists_and_aggregates()
+	{
+		$this->assertSame(5, $this->query()->count());
+		$this->assertSame(3, $this->query()->where('status', CastItemStatus::Active)->orderBy('name')->limit(1)->count());
+		$this->assertTrue($this->query()->where('name', 'beta')->orderBy('name')->exists());
+		$this->assertFalse($this->query()->where('name', 'none')->exists());
+		$this->assertEquals(945, $this->query()->max('id'));
+		$this->assertEquals(941, $this->query()->min('id'));
+		$this->assertEquals(941 + 942, $this->query()->where('id', '<', 943)->sum('id'));
+		$this->assertEquals(942, $this->query()->where('id', '<', 944)->avg('id'));
+		$this->assertEquals(2, $this->query()->max('priority'));
+		$this->assertNull($this->query()->where('name', 'none')->max('id'));
+	}
+
+	public function test_delete_removes_the_matching_rows()
+	{
+		$this->assertSame(2, $this->query()->where('status', CastItemStatus::Banned)->orderBy('id')->delete());
+		$this->assertSame([941, 943, 944], $this->ids($this->query()));
+		$this->assertSame(0, $this->query()->where('name', 'none')->delete());
+	}
+}

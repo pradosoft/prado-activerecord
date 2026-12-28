@@ -97,6 +97,16 @@ class TActiveRecordBelongsTo extends TActiveRecordRelation
 	}
 
 	/**
+	 * @return array<string, string> column of the related table => column of the source
+	 *   record that holds its value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getQueryKeys(): array
+	{
+		return array_flip($this->getRelationForeignKeys());
+	}
+
+	/**
 	 * Sets the foreign objects to the given property on the source object.
 	 * @param \Prado\Data\ActiveRecord\TActiveRecord $source source object.
 	 * @param array $properties foreign objects.

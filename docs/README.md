@@ -13,6 +13,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Quick Start](quickstart.md) | Minimal working example: install, module, table, record class, find, save, delete |
 | [Record Classes](records.md) | `TABLE` and `table()`, columns, insert or ignore and upsert, `finder()`, primary keys, record state, `copyFrom()`, `toArray()`, serialization, `InvalidFinderResult`, read-only records |
 | [Finders](finders.md) | `find`, `findAll`, `findByPk`, `findAllByPks`, `findBySql`, `count`, `deleteAll`, dynamic finders, parameter binding, `TActiveRecordCriteria` |
+| [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `with()` and nested eager loading, relations as queries |
 | [Relations](relations.md) | `$RELATIONS`, the four relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records |
 | [Events](events.md) | `OnInsert`, `OnUpdate`, `OnDelete`, `OnCreateCommand`, `OnExecuteCommand`, and their order during `save()` and `delete()` |
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |
@@ -25,6 +26,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | Method | Returns |
 |---|---|
 | `finder($className = __CLASS__)` | The shared finder instance for the class |
+| `query()` | Static. A `TActiveRecordQuery` over the table of the class; see [Queries](queries.md) |
 | `find($criteria, ...$params)` | One record, or `null` |
 | `findAll($criteria = null, ...$params)` | Array of records; empty array when nothing matches |
 | `findByPk($keys)` | One record by primary key, or `null` |
@@ -36,6 +38,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | `findBy<Columns>(...)` | One record, or `null` (dynamic finder) |
 | `findAllBy<Columns>(...)` | Array of records (dynamic finder) |
 | `with<Relation>(...)` | Relation handler; call a finder method on it to load related records |
+| `getRelationQuery($name)`, `<relation>()` | A `TActiveRecordQuery` over the related rows of the record |
 | `save()` | `true` when the row is inserted or updated, `false` otherwise |
 | `insertOrIgnore()` | Last insert id or `true` when the row is inserted; `false` when it conflicts |
 | `upsert($updateData = null, $conflictColumns = null)` | Last insert id or `true` when the row is inserted or updated, `false` otherwise |
@@ -72,3 +75,4 @@ The first element of a `$RELATIONS` entry is one of these `TActiveRecord` consta
 - [Record Classes](records.md): defining a record class
 - [Mapping Attributes](attributes.md): declaring the table, columns, and relations with PHP attributes and typed properties, casts, change tracking, optimistic locking (2.0)
 - [Finders](finders.md): loading, counting, and deleting rows
+- [Queries](queries.md): the fluent query, eager loading, and relations as queries (2.0)
