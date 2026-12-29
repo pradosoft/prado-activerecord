@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TScaffoldInputCommon class file.
  *
@@ -223,11 +225,11 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 		$value = $this->getRecordPropertyValue($column, $record);
 		$hours = [];
 		for ($i = 0; $i < 24; $i++) {
-			$hours[] = str_pad($i, 2, '0', STR_PAD_LEFT);
+			$hours[] = str_pad((string) $i, 2, '0', STR_PAD_LEFT);
 		}
 		$mins = [];
 		for ($i = 0; $i < 60; $i++) {
-			$mins[] = str_pad($i, 2, '0', STR_PAD_LEFT);
+			$mins[] = str_pad((string) $i, 2, '0', STR_PAD_LEFT);
 		}
 		$hour = (int) (@date('H'));
 		$min = (int) (@date('i'));
@@ -247,7 +249,7 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 		$hcontrol->setDataSource($hours);
 		$hcontrol->setID(self::DEFAULT_ID);
 		$hcontrol->dataBind();
-		$hcontrol->setSelectedValue((int) $hour);
+		$hcontrol->setSelectedValue((string) (int) $hour);
 		$container->Controls[] = $hcontrol;
 		$container->Controls[] = ' : ';
 
@@ -255,7 +257,7 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 		$mcontrol->setDataSource($mins);
 		$mcontrol->dataBind();
 		$mcontrol->setID('scaffold_time_min');
-		$mcontrol->setSelectedValue((int) $min);
+		$mcontrol->setSelectedValue((string) (int) $min);
 		$container->Controls[] = $mcontrol;
 		$container->Controls[] = ' : ';
 
@@ -263,7 +265,7 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 		$scontrol->setDataSource($mins);
 		$scontrol->dataBind();
 		$scontrol->setID('scaffold_time_sec');
-		$scontrol->setSelectedValue((int) $sec);
+		$scontrol->setSelectedValue((string) (int) $sec);
 		$container->Controls[] = $scontrol;
 
 		return [$hcontrol, $mcontrol, $scontrol];

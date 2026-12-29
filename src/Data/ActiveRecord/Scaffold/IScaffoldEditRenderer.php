@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TScaffoldEditView class and IScaffoldEditRenderer interface file.
  *

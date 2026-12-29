@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordGateway class file.
  *
@@ -17,6 +19,7 @@ use Prado\Data\Common\IDataSchemalessTableInfo;
 use Prado\Data\Common\IDataCriteriaBuilder;
 use Prado\Data\Common\IDataMetaData;
 use Prado\Data\Common\TDbTableColumn;
+use Prado\Data\Common\IDataTableInfo;
 use Prado\Data\Common\TDbTableInfo;
 use Prado\Data\DataGateway\TDataGatewayCommand;
 use Prado\Data\DataGateway\TSqlCriteria;
@@ -80,7 +83,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	private $_dataGatewayClass = self::DEFAULT_DATA_GATEWAY_CLASS;
 	private $_manager;
 	/**
-	 * @var \WeakMap<IDataConnection, array<string, TDbTableInfo>> table information per connection and table name
+	 * @var \WeakMap<IDataConnection, array<string, IDataTableInfo>> table information per connection and table name
 	 */
 	private \WeakMap $_tables;
 	/**
@@ -354,7 +357,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	/**
 	 * Returns table information, trys the application cache first.
 	 * @param TActiveRecord $record
-	 * @return TDbTableInfo table information.
+	 * @return IDataTableInfo|TDbTableInfo table information.
 	 */
 	public function getRecordTableInfo(TActiveRecord $record)
 	{
@@ -372,7 +375,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * The application cache key is the connection string and the table name.
 	 * @param IDataConnection $connection database connection
 	 * @param string $tableName table name
-	 * @return TDbTableInfo table details.
+	 * @return IDataTableInfo|TDbTableInfo table details: a TDbTableInfo for a SQL driver.
 	 */
 	public function getTableInfo(IDataConnection $connection, $tableName)
 	{
@@ -392,7 +395,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 			if (($cache = $this->getManager()->getCache()) !== null) {
 				$tableInfo = $cache->get($key);
 			}
-			if (empty($tableInfo)) {
+			if (!$tableInfo instanceof IDataTableInfo) {
 				$tableInfo = $this->_meta[$connection]->getTableInfo($tableName);
 				if ($cache !== null) {
 					$cache->set($key, $tableInfo);
@@ -643,7 +646,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * Returns record data matching the given critera. If $iterator is true, it will
 	 * return multiple rows as TDbDataReader otherwise it returns the <b>first</b> row data.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria search criteria.
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria.
 	 * @param bool $iterator true to return multiple rows as iterator, false returns first row.
 	 * @return mixed matching data.
 	 */
@@ -657,8 +660,8 @@ class TActiveRecordGateway extends \Prado\TComponent
 	/**
 	 * Return record data from sql query.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria sql query
-	 * @return \Prado\Data\TDbDataReader result.
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria sql query
+	 * @return mixed the first row, column name => value; false when no row matches.
 	 */
 	public function findRecordBySql(TActiveRecord $record, $criteria)
 	{
@@ -668,7 +671,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	/**
 	 * Return record data from sql query.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria sql query
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria sql query
 	 * @return \Prado\Data\TDbDataReader result iterator.
 	 */
 	public function findRecordsBySql(TActiveRecord $record, $criteria)
@@ -680,10 +683,10 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * Returns the number of records matching the given index fields and values.
 	 * Uses SQL clause "(fields) IN (values)" for matching.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria search criteria.
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria.
 	 * @param array $fields field names to match.
 	 * @param array $values matching field values.
-	 * @return int number of records.
+	 * @return \Prado\Data\TDbDataReader the matching rows.
 	 */
 	public function findRecordsByIndex(TActiveRecord $record, $criteria, $fields, $values)
 	{
@@ -694,7 +697,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	/**
 	 * Returns the number of records that match the given criteria.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria search criteria
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria
 	 * @return int number of records.
 	 */
 	public function countRecords(TActiveRecord $record, $criteria)
@@ -1271,7 +1274,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * Delete multiple records by criteria. A soft-deleting class sets its
 	 * {@see Attributes\TRecordDeletedAt} column on the matching rows that are not deleted.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria search criteria
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria
 	 * @return int number of records.
 	 */
 	public function deleteRecordsByCriteria(TActiveRecord $record, $criteria)
@@ -1286,7 +1289,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * Deletes the matching rows with a DELETE statement, also in a soft-deleting
 	 * class. The `DeletedRows` of the criteria states which of its rows match.
 	 * @param TActiveRecord $record active record finder instance.
-	 * @param TActiveRecordCriteria $criteria search criteria
+	 * @param ?\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria
 	 * @return int number of records.
 	 * @since 2.0.0 of prado-activerecord
 	 */

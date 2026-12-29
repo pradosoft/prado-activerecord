@@ -1,6 +1,39 @@
 parameters:
-    phpVersion: 80100 # PHP 8.1 — minimum supported version
-    level: 2
+    phpVersion: 80200 # PHP 8.2, the minimum supported version
+    level: 5
+    # A docblock of the framework or of version 1 code can name a narrower type than
+    # the value has at run time, so a check against it is kept.
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # Docblocks of the framework that name a narrower type than the method takes.
+        # onCreateCommand() and onExecuteCommand() receive the TDbCommand they report.
+        -
+            message: '#^Parameter \#1 \$command of method Prado\\Data\\DataGateway\\TDataGatewayCommand::on(Create|Execute)Command\(\) expects Prado\\Data\\DataGateway\\TDataGatewayCommand, Prado\\Data\\TDbCommand given\.$#'
+            identifier: argument.type
+        # createCommandBuilder() takes the connection of any driver, a schemaless one included.
+        -
+            message: '#^Parameter \#1 \$connection of method Prado\\Data\\Common\\TDbTableInfo::createCommandBuilder\(\) expects Prado\\Data\\TDbConnection, Prado\\Data\\IDataConnection given\.$#'
+            identifier: argument.type
+        # createFindCommand() passes its select list to getSelectFieldList(), which takes an array.
+        -
+            message: '#^Parameter \#6 \$select of method Prado\\Data\\Common\\TDbCommandBuilder::createFindCommand\(\) expects string, array<string, null> given\.$#'
+            identifier: argument.type
+        # A global fx event passes its parameter to the handlers as it is.
+        -
+            message: '#^Parameter \#3 \$param of method Prado\\TComponent::raiseEvent\(\) expects Prado\\TEventParameter, string given\.$#'
+            identifier: argument.type
+        # setDateInputMode() takes the string constant of the TEnumerable class.
+        -
+            message: '#^Parameter \#1 \$value of method Prado\\Web\\UI\\WebControls\\TDatePicker::setDateInputMode\(\) expects Prado\\Web\\UI\\WebControls\\TDatePickerInputMode, string given\.$#'
+            identifier: argument.type
+        # getRecordCriteria() passes the criteria of another driver through; the SQL finders read it as TSqlCriteria.
+        -
+            message: '#^Method Prado\\Data\\ActiveRecord\\TActiveRecord::getRecordCriteria\(\) should return Prado\\Data\\DataGateway\\TSqlCriteria but returns Prado\\Data\\DataGateway\\IDataCriteria\.$#'
+            identifier: return.type
+        # The Scaffold controls read the table metadata of a SQL driver.
+        -
+            message: '#^Method Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldBase::getTableInfo\(\) should return Prado\\Data\\Common\\TDbTableInfo but returns Prado\\Data\\Common\\IDataTableInfo\.$#'
+            identifier: return.type
     paths:
         - src
 

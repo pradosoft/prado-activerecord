@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordHasManyAssociation class file.
  *
@@ -610,7 +612,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$sql = "SELECT {$fkColumns}, {$srcColumns} FROM {$fkTable} {$innerJoin} WHERE {$where}";
 
 		$parameters = $criteria->getParameters()->toArray();
-		$ordering = $criteria->getOrdersBy();
+		$ordering = $criteria->getOrdersBy()->toArray();
 		$limit = $criteria->getLimit();
 		$offset = $criteria->getOffset();
 

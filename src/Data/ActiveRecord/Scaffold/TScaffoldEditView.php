@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TScaffoldEditView class and IScaffoldEditRenderer interface file.
  *
@@ -88,7 +90,7 @@ class TScaffoldEditView extends TScaffoldBase
 	}
 
 	/**
-	 * @param array $value Active Record primary key value to be edited.
+	 * @param null|array|int|string $value Active Record primary key value to be edited; null for a new record.
 	 */
 	public function setRecordPk($value)
 	{

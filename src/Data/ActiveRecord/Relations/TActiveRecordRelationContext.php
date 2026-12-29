@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordRelationContext class.
  *
@@ -169,7 +171,7 @@ class TActiveRecordRelationContext
 	 * Creates and return the TActiveRecordRelation handler for specific relationships.
 	 * An instance of TActiveRecordHasOne, TActiveRecordBelongsTo, TActiveRecordHasMany,
 	 * or TActiveRecordHasManyAssocation will be returned.
-	 * @param null|TActiveRecordCriteria $criteria search criteria
+	 * @param null|\Prado\Data\DataGateway\TSqlCriteria $criteria search criteria
 	 * @throws TActiveRecordException if property is not defined or missing.
 	 * @return TActiveRecordRelation record relationship handler instnace.
 	 */

@@ -1,0 +1,20 @@
+{
+	// Mutation testing: Infection changes one expression of src/ at a time and runs the
+	// tests that cover it. A change no test notices is an escaped mutant.
+	// Run it with `composer mutation`; .github/workflows/mutation.yml runs it in CI.
+	"$schema": "https://raw.githubusercontent.com/infection/infection/master/resources/schema.json",
+	"source": {
+		"directories": ["src"]
+	},
+	// The unit suite and the SQLite database cases need no server.
+	"testFrameworkOptions": "--testsuite=unit,db-sqlite",
+	"timeout": 30,
+	"logs": {
+		"text": "build/infection/infection.log",
+		"summary": "build/infection/summary.log",
+		"perMutator": "build/infection/per-mutator.md"
+	},
+	"mutators": {
+		"@default": true
+	}
+}

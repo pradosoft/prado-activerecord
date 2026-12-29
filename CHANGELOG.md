@@ -51,6 +51,9 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - `with<Property>()` without arguments uses the condition and parameters the relation declares. It built an empty criteria, so a condition in `$RELATIONS` applied to a lazy read and not to `with<Property>()`. A criteria argument replaces the declared condition, as before.
 - `TScaffoldEditView` keeps null values (`NullInputs`, default true): a `null` check box beside check box, date, time, and year inputs of columns that allow null, null for blank text unless the record holds an empty string, and null shown for a loaded record where the column default was shown. `NullInputs="false"` builds the 1.x form.
 - `TScaffoldEditView` uses the result of `save()`. The `save` command stops and the form stays open when `save()` returns false or throws `TActiveRecordStaleException`. It ignored the result and closed the form.
+- Every source file declares `strict_types=1`. A value a driver returns is converted to the declared `int`, `float`, `bool`, or `string` type of its property, as PHP did for the assignment before. A record class is not affected by the declaration; it applies to the package's own files.
+- `TActiveRecord::transaction()` and `TActiveRecordQuery::insert()` throw `ar_transaction_connection` when the connection is not a `TDbConnection`.
+- PHPStan runs at level 5 (it ran at level 2), and `mutation.yml` runs Infection over the unit and SQLite suites.
 
 ## [Unreleased]
 

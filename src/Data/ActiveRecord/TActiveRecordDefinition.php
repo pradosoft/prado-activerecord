@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordDefinition class file.
  *
@@ -65,6 +67,8 @@ class TActiveRecordDefinition
 	/** @var string[] */
 	private array $_propertyNames = [];
 	/** @var array<string, string> */
+	private array $_scalarPropertyTypes = [];
+	/** @var array<string, string> */
 	private array $_columnMapping = [];
 	/** @var array<string, array{0: string, 1: array}> */
 	private array $_relations = [];
@@ -115,6 +119,10 @@ class TActiveRecordDefinition
 			$this->_columnMapping[strtolower($name)] = $name;
 			if ($property->hasType() && !$property->hasDefaultValue()) {
 				$this->_uninitializedProperties[$name] = true;
+			}
+			$type = $property->getType();
+			if ($type instanceof \ReflectionNamedType && in_array($type->getName(), ['int', 'float', 'bool', 'string'], true)) {
+				$this->_scalarPropertyTypes[$name] = $type->getName();
 			}
 			$cast = null;
 			foreach ($property->getAttributes(TRecordColumn::class) as $attribute) {
@@ -264,6 +272,15 @@ class TActiveRecordDefinition
 	public function getTableName(): ?string
 	{
 		return $this->_tableName;
+	}
+
+	/**
+	 * @return array<string, string> property name => `int`, `float`, `bool`, or `string`, for
+	 *   every public instance property declared with that type, nullable or not.
+	 */
+	public function getScalarPropertyTypes(): array
+	{
+		return $this->_scalarPropertyTypes;
 	}
 
 	/**

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordQuery class file.
  *
@@ -18,6 +20,7 @@ use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
 use Prado\Data\Common\Firebird\TFirebirdCommandBuilder;
 use Prado\Data\Common\Oracle\TOracleCommandBuilder;
 use Prado\Data\DataGateway\TSqlCriteria;
+use Prado\Data\TDbConnection;
 
 /**
  * TActiveRecordQuery class.
@@ -1002,7 +1005,11 @@ class TActiveRecordQuery
 		$multiRow = in_array($driver, ['mysql', 'pgsql', 'sqlite', 'sqlsrv', 'mssql', 'dblib'], true);
 		$size = $multiRow ? max(1, min(500, intdiv(900, count($columns)))) : 1;
 		$head = 'INSERT INTO ' . $this->getTableInfo()->getTableFullName() . ' (' . implode(', ', $columns) . ') VALUES ';
-		return $finder->getRecordGateway()->transaction($finder->getDbConnection(), function () use ($data, $size, $head) {
+		$connection = $finder->getDbConnection();
+		if (!$connection instanceof TDbConnection) {
+			throw new TActiveRecordException('ar_transaction_connection', $finder::class);
+		}
+		return $finder->getRecordGateway()->transaction($connection, function () use ($data, $size, $head) {
 			$count = 0;
 			foreach (array_chunk($data, $size) as $chunk) {
 				$parameters = [];
@@ -1846,19 +1853,30 @@ class TActiveRecordQuery
 	{
 		$tree = [];
 		foreach ($this->getWith() as $path => $refine) {
-			$node = &$tree;
-			$names = array_map('trim', explode('.', (string) $path));
-			foreach ($names as $index => $name) {
-				$key = strtolower($name);
-				$node[$key] ??= ['name' => $name, 'refine' => null, 'children' => []];
-				if ($index === count($names) - 1) {
-					$node[$key]['refine'] = $refine ?? $node[$key]['refine'];
-				}
-				$node = &$node[$key]['children'];
-			}
-			unset($node);
+			$tree = $this->addRelationPath($tree, array_map('trim', explode('.', (string) $path)), $refine);
 		}
 		$this->loadRelationTree($this->getRecordFinder(), $records, $tree);
+	}
+
+	/**
+	 * Adds one path of {@see with()} to the tree of relations to load.
+	 * @param array<string, array{name: string, refine: ?Closure, children: array}> $tree the relations by lower case name.
+	 * @param string[] $names the relation names of the path that remain.
+	 * @param ?Closure $refine the function that refines the query of the last relation.
+	 * @return array<string, array{name: string, refine: ?Closure, children: array}> the tree with the path.
+	 */
+	private function addRelationPath(array $tree, array $names, ?Closure $refine): array
+	{
+		$name = (string) array_shift($names);
+		$key = strtolower($name);
+		$node = $tree[$key] ?? ['name' => $name, 'refine' => null, 'children' => []];
+		if (count($names) === 0) {
+			$node['refine'] = $refine ?? $node['refine'];
+		} else {
+			$node['children'] = $this->addRelationPath($node['children'], $names, $refine);
+		}
+		$tree[$key] = $node;
+		return $tree;
 	}
 
 	/**

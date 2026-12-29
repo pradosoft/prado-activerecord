@@ -27,6 +27,7 @@ $config
 		'cast_spaces' => ['space' => 'single'],
 		'clean_namespace' => true,
 		'combine_nested_dirname' => true,
+		'declare_strict_types' => true,
 		'concat_space' => ['spacing' => 'one'],
 		'dir_constant' => true,
 		'is_null' => true,

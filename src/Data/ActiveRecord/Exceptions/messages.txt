@@ -76,3 +76,4 @@ ar_migration_name_invalid					= ''{0}'' is not a valid migration name; use lette
 ar_migration_file_unwritable				= Unable to write the migration file ''{0}''.
 ar_migration_file_missing					= Migration ''{0}'' has no file in ''{1}''.
 ar_migration_class_invalid					= Migration file ''{0}'' must declare a class ''{1}'' that extends TMigration.
+ar_transaction_connection					= Record class ''{0}'' needs a TDbConnection to run a transaction.

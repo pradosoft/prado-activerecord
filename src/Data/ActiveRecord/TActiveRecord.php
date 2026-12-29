@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecord class file.
  *
@@ -269,6 +271,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	private static $_casts = [];
 
+	/** @var array<string, array<string, string>> record class => property name => declared scalar type. */
+	private static array $_scalarTypes = [];
+
 	/** @var array<string, string[]> record class => the names of its column properties. */
 	private static array $_viewColumnNames = [];
 
@@ -294,7 +299,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	protected $_recordSet;
 
 	/**
-	 * @var \Prado\Data\IDataConnection database connection object.
+	 * @var ?\Prado\Data\IDataConnection the connection of this record; null uses the manager's.
 	 */
 	protected $_connection; // use protected so that serialization is fine
 
@@ -563,6 +568,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if (!isset(self::$_columnMapping[$className])) {
 			self::$_columnMapping[$className] = static::getRecordDefinition()->getColumnMapping();
 			self::$_casts[$className] = static::getRecordDefinition()->getCasts();
+			self::$_scalarTypes[$className] = static::getRecordDefinition()->getScalarPropertyTypes();
 		}
 	}
 
@@ -664,7 +670,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * @return TDbTableInfo the meta information of the table associated with this AR class.
+	 * @return \Prado\Data\Common\IDataTableInfo|TDbTableInfo the meta information of the table associated with this AR class.
 	 */
 	public function getRecordTableInfo()
 	{
@@ -737,7 +743,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	public static function query(): TActiveRecordQuery
 	{
-		return new TActiveRecordQuery(static::finder());
+		return new TActiveRecordQuery(static::finder(static::class));
 	}
 
 	/**
@@ -952,6 +958,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	public static function transaction(callable $work, int $retries = 0): mixed
 	{
 		$connection = static::class === self::class ? self::getActiveDbConnection() : static::finder()->getDbConnection();
+		if (!$connection instanceof TDbConnection) {
+			throw new TActiveRecordException('ar_transaction_connection', static::class);
+		}
 		return self::getRecordManager()->getRecordGateway()->transaction($connection, $work, $retries);
 	}
 
@@ -1420,7 +1429,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * The criteria needs a condition. A call without one, which would delete every row
 	 * of the table, throws; {@see deleteAllRecords()} deletes every row.
 	 * A criteria that is not a {@see TSqlCriteria}, such as a document store's, is not checked.
-	 * @param string|TActiveRecordCriteria $criteria SQL condition or criteria object.
+	 * @param string|TSqlCriteria $criteria SQL condition or criteria object, such as a TActiveRecordCriteria.
 	 * @param mixed $parameters parameter values.
 	 * @throws TActiveRecordException when the SQL condition is empty.
 	 * @return int number of records deleted.
@@ -1453,7 +1462,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * ({@see getDeclaredColumnData()}), so a column added to the table does not
 	 * affect a record class that has no property for it.
 	 * @param array $data name value pair of record data
-	 * @return TActiveRecord object record, null if data is empty.
+	 * @return ?TActiveRecord object record, null if data is empty.
 	 */
 	protected function populateObject($data)
 	{
@@ -1604,7 +1613,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * $finder->find($criteria); //the 2nd parameter for find() is ignored.
 	 * ```
 	 *
-	 * @param string|TActiveRecordCriteria $criteria SQL condition or criteria object.
+	 * @param string|TSqlCriteria $criteria SQL condition or criteria object, such as a TActiveRecordCriteria.
 	 * @param mixed $parameters parameter values; passing `null` sets the first SQL parameter to null, not an empty list; use `[]` or omit to pass no parameters.
 	 * @return TActiveRecord matching record object. Null if no result is found.
 	 */
@@ -1620,7 +1629,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	/**
 	 * Same as find() but returns an array of objects.
 	 *
-	 * @param string|TActiveRecordCriteria $criteria SQL condition or criteria object.
+	 * @param string|TSqlCriteria $criteria SQL condition or criteria object, such as a TActiveRecordCriteria.
 	 * @param mixed $parameters parameter values; passing `null` sets the first SQL parameter to null, not an empty list; use `[]` or omit to pass no parameters.
 	 * @return array matching record objects. Empty array if no result is found.
 	 */
@@ -1735,7 +1744,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/**
 	 * Find the number of records.
-	 * @param string|TActiveRecordCriteria $criteria SQL condition or criteria object.
+	 * @param string|TSqlCriteria $criteria SQL condition or criteria object, such as a TActiveRecordCriteria.
 	 * @param mixed $parameters parameter values; passing `null` sets the first SQL parameter to null, not an empty list; use `[]` or omit to pass no parameters.
 	 * @return int number of records.
 	 */
@@ -2170,8 +2179,49 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		if ($value !== null && isset(self::$_casts[$this::class][$name])) {
 			$value = self::$_casts[$this::class][$name]->fromDatabase($value);
+		} elseif ($value !== null && isset(self::$_scalarTypes[$this::class][$name])) {
+			$value = self::convertScalarValue($value, self::$_scalarTypes[$this::class][$name]);
 		}
 		$this->$name = $value;
+	}
+
+	/**
+	 * Converts a scalar value to the declared type of a property, as PHP does for an
+	 * assignment outside strict mode. A driver returns a number as a string or a
+	 * boolean as an integer, and this file declares strict types.
+	 *
+	 * | Declared type | Converted | Left as it is |
+	 * |---|---|---|
+	 * | `int` | a boolean, a float or numeric string with a whole value | any other value |
+	 * | `float` | an integer, a boolean, a numeric string | any other value |
+	 * | `bool` | an integer, a float, a string | a value that is no scalar |
+	 * | `string` | an integer, a float, a boolean | a value that is no scalar |
+	 *
+	 * A value left as it is fails the assignment with a TypeError when it does not
+	 * fit the property.
+	 * @param mixed $value the value; not null.
+	 * @param string $type `int`, `float`, `bool`, or `string`.
+	 * @return mixed the value in the declared type, or the value as given.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected static function convertScalarValue(mixed $value, string $type): mixed
+	{
+		switch ($type) {
+			case 'int':
+				if (is_bool($value)) {
+					return (int) $value;
+				}
+				if (is_string($value) && is_numeric($value)) {
+					$value += 0;
+				}
+				return is_float($value) && is_finite($value) && floor($value) === $value && abs($value) < PHP_INT_MAX ? (int) $value : $value;
+			case 'float':
+				return is_int($value) || is_bool($value) || (is_string($value) && is_numeric($value)) ? (float) $value : $value;
+			case 'bool':
+				return is_scalar($value) ? (bool) $value : $value;
+			default:
+				return is_scalar($value) ? (string) $value : $value;
+		}
 	}
 
 	/**

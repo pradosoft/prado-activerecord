@@ -39,6 +39,10 @@ vendor/bin/phpunit --testsuite db-mysql
 vendor/bin/phpunit --testsuite unit --filter <File, ClassName, or methodName>
 ```
 
+### Mutation Testing
+
+`composer mutation` runs [Infection](https://infection.github.io) over `src/` with the `unit` and `db-sqlite` suites (`infection.json5`). Infection is not a Composer dependency: install its phar or a global copy, with Xdebug or pcov for coverage. `.github/workflows/mutation.yml` runs it weekly and on request once the workflow is on the default branch, and on a push whose commit message holds `[mutation]`. Logs go to `build/infection/`.
+
 ### Full Check (required before git commit)
 
 ```bash
@@ -177,6 +181,8 @@ The bootstrap (`tests/test_tools/phpunit_bootstrap.php`) loads the Composer auto
 - Line endings: Unix (`\n`)
 - PHP minimum: **8.2**, as PRADO 4.4 requires (CI tests 8.2, 8.3, 8.4, 8.5)
 - PSR-12 enforced via php-cs-fixer
+- Every file of `src/` declares `strict_types=1`; php-cs-fixer adds it (`declare_strict_types`). A value read from a driver is converted to the declared scalar type of its property in `TActiveRecord::convertScalarValue()`.
+- PHPStan runs at level 5 with `treatPhpDocTypesAsCertain: false`. `phpstan.neon.dist` lists each ignored message with its reason; every one is a docblock of the framework that names a narrower type than the method takes. Do not add an ignore for a finding in this package.
 - Use `?` for single nullable types and in doc blocks
 
 ### Documentation Style (enforced)

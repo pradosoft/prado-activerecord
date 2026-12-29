@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * TActiveRecordAction class file
  *
@@ -286,7 +288,7 @@ class TActiveRecordAction extends TShellAction
 		$this->_overwrite = count($args) > 4 && ($args[4] == 'overwrite' || $args[4] == 'true');
 		$config = $this->getActiveRecordConfig();
 		$output = $this->getOutputFile($args[2]);
-		if (is_file($output) && !$this->_overwrite) {
+		if ($output !== false && is_file($output) && !$this->_overwrite) {
 			$this->_outWriter->writeError("File $output already exists, skipping. ");
 		} elseif ($config !== false && $output !== false) {
 			$this->generateActiveRecord($config, $args[1], $output);
