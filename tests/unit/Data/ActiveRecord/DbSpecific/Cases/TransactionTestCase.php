@@ -332,4 +332,102 @@ abstract class TransactionTestCase extends ActiveRecordDbTestCase
 			$second->setActive(false);
 		}
 	}
+
+	/**
+	 * Two processes lock rows 961 and 962 in opposite order, so the database ends one
+	 * of the two transactions as a deadlock victim. Both run through
+	 * TActiveRecord::transaction() with retries; the victim runs again and both commit.
+	 */
+	public function test_retry_runs_again_after_a_real_deadlock()
+	{
+		$this->requireFeature('deadlock', 'The driver locks the whole database, so two connections do not deadlock on rows.');
+		$this->insert(961);
+		$this->insert(962);
+		$connection = LockArticleRecord::finder()->getDbConnection();
+		// A wait limit keeps a server that does not report the deadlock from holding the test.
+		[$limit, $reset] = match ($connection->getDriverName()) {
+			'mysql' => ['SET SESSION innodb_lock_wait_timeout = 40', 'SET SESSION innodb_lock_wait_timeout = 50'],
+			'pgsql' => ["SET lock_timeout = '40s'", 'SET lock_timeout = 0'],
+			'sqlsrv' => ['SET LOCK_TIMEOUT 40000', 'SET LOCK_TIMEOUT -1'],
+			'ibm' => ['SET CURRENT LOCK TIMEOUT 40', 'SET CURRENT LOCK TIMEOUT NULL'],
+			default => [null, null],
+		};
+		if ($limit !== null) {
+			$connection->createCommand($limit)->execute();
+		}
+		$process = null;
+		$pipes = [];
+		$attempts = 0;
+		try {
+			LockArticleRecord::transaction(function () use (&$attempts, &$process, &$pipes, $connection, $limit) {
+				$attempts++;
+				$first = LockArticleRecord::query()->where('id', 961)->lockForUpdate()->one();
+				if ($attempts === 1) {
+					$process = proc_open(
+						[PHP_BINARY, dirname(__DIR__) . '/deadlock_child.php'],
+						[1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+						$pipes,
+						null,
+						array_merge(getenv(), [
+							'AR_DEADLOCK_DSN' => $connection->getConnectionString(),
+							'AR_DEADLOCK_USER' => (string) $connection->getUsername(),
+							'AR_DEADLOCK_PASSWORD' => (string) $connection->getPassword(),
+							'AR_DEADLOCK_SETTING' => (string) $limit,
+						])
+					);
+					$this->assertIsResource($process);
+					$this->assertSame('ready', $this->readChildLine($pipes[1], 60), 'The second process holds row 962.');
+				}
+				$second = LockArticleRecord::query()->where('id', 962)->lockForUpdate()->one();
+				$first->body = 'parent';
+				$first->save();
+				$second->body = 'parent';
+				$second->save();
+			}, 4);
+
+			$last = '';
+			while (($line = $this->readChildLine($pipes[1], 120)) !== null) {
+				$last = $line;
+			}
+			$this->assertMatchesRegularExpression('/^done \d+$/', $last, 'The second process committed: ' . $last . ' ' . stream_get_contents($pipes[2]));
+			$childAttempts = (int) substr($last, 5);
+			$this->assertGreaterThanOrEqual(3, $attempts + $childAttempts, 'One of the two transactions was ended and ran again.');
+			$this->assertNull($connection->getCurrentTransaction());
+			$bodies = [];
+			foreach (LockArticleRecord::finder()->findAllByPks(961, 962) as $article) {
+				$bodies[] = $article->body;
+			}
+			$this->assertCount(2, $bodies);
+			$this->assertSame($bodies[0], $bodies[1], 'Each transaction wrote both rows or none.');
+		} finally {
+			if (is_resource($process)) {
+				foreach ($pipes as $pipe) {
+					fclose($pipe);
+				}
+				if (proc_get_status($process)['running']) {
+					proc_terminate($process);
+				}
+				proc_close($process);
+			}
+			if ($reset !== null && $connection->getCurrentTransaction() === null) {
+				$connection->createCommand($reset)->execute();
+			}
+		}
+	}
+
+	/**
+	 * @param resource $pipe the output of the second process
+	 * @param int $seconds the longest wait
+	 * @return ?string the next line without its line end; null at the end of the output or after the wait
+	 */
+	private function readChildLine($pipe, int $seconds): ?string
+	{
+		$read = [$pipe];
+		$write = $except = null;
+		if (stream_select($read, $write, $except, $seconds) < 1) {
+			return null;
+		}
+		$line = fgets($pipe);
+		return $line === false ? null : rtrim($line, "\r\n");
+	}
 }

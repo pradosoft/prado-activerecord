@@ -6,6 +6,7 @@ jobs:
   prado-activerecord:
     name: Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false
@@ -52,6 +53,7 @@ jobs:
   db-sqlite:
     name: SQLite
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -82,6 +84,7 @@ jobs:
   db-mysql:
     name: MySQL
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -115,6 +118,7 @@ jobs:
   db-pgsql:
     name: PostgreSQL
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres
@@ -214,6 +218,7 @@ jobs:
   db-sqlsrv:
     name: Microsoft SQL Server
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       mssql:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -260,6 +265,7 @@ jobs:
   db-oracle:
     name: Oracle
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       oracle:
         image: gvenzl/oracle-free:23.6-slim-faststart
@@ -312,6 +318,7 @@ jobs:
   db-ibm:
     name: IBM DB2
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       db2:
         image: icr.io/db2_community/db2

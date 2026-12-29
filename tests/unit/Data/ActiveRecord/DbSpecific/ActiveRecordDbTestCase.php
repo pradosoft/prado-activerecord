@@ -55,6 +55,7 @@ abstract class ActiveRecordDbTestCase extends \PHPUnit\Framework\TestCase
 	 * - `null_parameters`: a NULL bound as PDO::PARAM_NULL
 	 * - `foreign_key_metadata`: foreign keys in the table metadata with the table and columns they reference, which a relation reads
 	 * - `row_lock_timeout`: a row lock that makes a second connection wait and then fail after a set time; SQLite locks the whole database and the Firebird driver has no wait limit to set
+	 * - `deadlock`: row locks that two connections can take in opposite order, so the server ends one transaction as a deadlock victim; SQLite locks the whole database
 	 * - `merge_transaction`: insertOrIgnore() and upsert() outside a transaction; the driver builds a MERGE statement, which needs one
 	 * @return string[]
 	 */

@@ -269,6 +269,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	private static $_casts = [];
 
+	/** @var array<string, string[]> record class => the names of its column properties. */
+	private static array $_viewColumnNames = [];
+
+	/** @var array<string, bool> record class => whether it overrides {@see onLoaded()}. */
+	private static array $_onLoadedOverride = [];
+
 	/**
 	 * @var ?array<string, mixed> property name => database value of each column property when
 	 *   the record was last read from or written to the database; null when unknown.
@@ -1467,7 +1473,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$record = $session->resolve($this, $properties);
 		}
 		if ($record === $this) {
-			$this->onLoaded(new \Prado\TEventParameter());
+			// A record class that does not override onLoaded() and has no handler skips the event.
+			$overrides = self::$_onLoadedOverride[$this::class]
+				??= (new \ReflectionMethod($this, 'onLoaded'))->getDeclaringClass()->getName() !== self::class;
+			if ($overrides || $this->hasEventHandler('OnLoaded') || self::finder(static::class)->hasEventHandler('OnLoaded')) {
+				$this->onLoaded(new \Prado\TEventParameter());
+			}
 		}
 		return $record;
 	}
@@ -2439,7 +2450,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	protected function getViewColumnNames(): array
 	{
-		return array_values(array_filter($this->getPublicPropertyNames(), fn ($name) => !$this->hasRecordRelation($name)));
+		return self::$_viewColumnNames[$this::class]
+			??= array_values(array_filter($this->getPublicPropertyNames(), fn ($name) => !$this->hasRecordRelation($name)));
 	}
 
 	/**

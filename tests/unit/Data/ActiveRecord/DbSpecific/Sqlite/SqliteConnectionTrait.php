@@ -20,6 +20,6 @@ trait SqliteConnectionTrait
 
 	protected function getUnsupportedFeatures(): array
 	{
-		return ['row_lock_timeout'];
+		return ['row_lock_timeout', 'deadlock'];
 	}
 }
