@@ -81,6 +81,7 @@ class TActiveRecordConfigTest extends \PHPUnit\Framework\TestCase
 			$config->init(null);
 
 			$this->assertTrue($app->hasShellActionClass(TActiveRecordAction::class));
+			$this->assertTrue($app->hasShellActionClass(\Prado\Shell\Actions\TActiveRecordMigrationAction::class));
 			$action = $app->getShellActions()[TActiveRecordAction::class];
 			$this->assertInstanceOf(TActiveRecordAction::class, $action);
 

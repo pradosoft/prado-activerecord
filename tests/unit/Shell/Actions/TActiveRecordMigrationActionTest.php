@@ -1,0 +1,212 @@
+<?php
+
+namespace Prado\Test\Unit\Shell\Actions;
+
+use Prado\Data\ActiveRecord\TActiveRecordConfig;
+use Prado\Data\ActiveRecord\TActiveRecordManager;
+use Prado\Data\TDbConnection;
+use Prado\IO\TTextWriter;
+use Prado\Prado;
+use Prado\Shell\Actions\TActiveRecordMigrationAction;
+use Prado\Shell\TShellWriter;
+use Prado\Test\Unit\PradoUnit;
+
+/**
+ * Covers the `migrate` command over an in-memory SQLite. The application base path
+ * is a directory under the system temporary directory, which tearDown() removes.
+ */
+class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
+{
+	private TTextWriter $_out;
+	private ?TActiveRecordManager $_previousManager = null;
+	private array $_aliases = [];
+	private ?string $_basePath = null;
+	private array $_modules = [];
+	private string $_app;
+	private TDbConnection $_connection;
+	private static int $_serial = 0;
+
+	protected function setUp(): void
+	{
+		$this->_previousManager = TActiveRecordManager::getInstance();
+		TActiveRecordManager::getInstance(new TActiveRecordManager());
+		$app = Prado::getApplication();
+		$this->_aliases = PradoUnit::getStaticProp(Prado::class, '_aliases');
+		$this->_basePath = $app->getBasePath();
+		$this->_modules = PradoUnit::getProp($app, '_modules');
+
+		$this->_app = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prado-ar-migrate-' . bin2hex(random_bytes(6));
+		mkdir($this->_app);
+		$this->_app = realpath($this->_app);
+		$app->setBasePath($this->_app);
+		Prado::setPathOfAlias('Application', $this->_app);
+		$this->_connection = new TDbConnection('sqlite::memory:');
+		$this->_connection->setActive(true);
+		TActiveRecordManager::getInstance()->setDbConnection($this->_connection);
+		self::$_serial++;
+	}
+
+	protected function tearDown(): void
+	{
+		$app = Prado::getApplication();
+		PradoUnit::setProp($app, '_modules', $this->_modules);
+		$app->setBasePath($this->_basePath);
+		PradoUnit::setStaticProp(Prado::class, '_aliases', $this->_aliases);
+		TActiveRecordManager::getInstance($this->_previousManager);
+		$this->removeDirectory($this->_app);
+	}
+
+	private function removeDirectory(string $dir): void
+	{
+		foreach (scandir($dir) as $entry) {
+			if ($entry === '.' || $entry === '..') {
+				continue;
+			}
+			$path = $dir . DIRECTORY_SEPARATOR . $entry;
+			is_dir($path) ? $this->removeDirectory($path) : unlink($path);
+		}
+		rmdir($dir);
+	}
+
+	private function newAction(): TActiveRecordMigrationAction
+	{
+		$this->_out = new TTextWriter();
+		$writer = new TShellWriter($this->_out);
+		$writer->setColorSupported(false);
+		$action = new TActiveRecordMigrationAction();
+		$action->setWriter($writer);
+		return $action;
+	}
+
+	private function migration(string $dir, int $second, string $up, string $down): string
+	{
+		$name = sprintf('m20270202_%06d_a%d', $second, self::$_serial);
+		file_put_contents(
+			$dir . DIRECTORY_SEPARATOR . $name . '.php',
+			"<?php\nclass {$name} extends \\Prado\\Data\\ActiveRecord\\Migrations\\TMigration\n{\n"
+			. "\tpublic function up(): void\n\t{\n\t\t\$this->execute(\"{$up}\");\n\t}\n"
+			. "\tpublic function down(): void\n\t{\n\t\t\$this->execute(\"{$down}\");\n\t}\n}\n"
+		);
+		return $name;
+	}
+
+	private function tables(): array
+	{
+		return $this->_connection->createCommand("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->queryColumn();
+	}
+
+	public function testOptionsAndMethods()
+	{
+		$action = $this->newAction();
+
+		$this->assertSame('migrate', $action->getAction());
+		$this->assertSame(['path', 'table'], $action->options('up'));
+		$this->assertSame(['p' => 'path', 't' => 'table'], $action->optionAliases());
+		$this->assertSame('status', $action->isValidAction(['migrate']));
+		$this->assertSame('up', $action->isValidAction(['migrate/up']));
+		$this->assertSame('down', $action->isValidAction(['migrate/down', '2']));
+		$this->assertSame('create', $action->isValidAction(['migrate/create', 'notes']));
+		$this->assertNull($action->isValidAction(['migrate/create']));
+		$action->path = ' Application.db ';
+		$action->table = 'versions';
+		$this->assertSame('Application.db', $action->getPath());
+		$this->assertSame('versions', $action->getTable());
+	}
+
+	public function testCreateStatusUpAndDown_inTheDefaultDirectory()
+	{
+		$action = $this->newAction();
+		$this->assertTrue($action->actionCreate(['migrate/create', 'first' . self::$_serial]));
+		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
+		$this->assertDirectoryExists($dir);
+		$this->assertMatchesRegularExpression('#Created ' . preg_quote($dir, '#') . '.m\d{8}_\d{6}_first\d+\.php#', $this->_out->flush());
+		$create = $this->migration($dir, 1, 'CREATE TABLE ma_note (id INTEGER PRIMARY KEY)', 'DROP TABLE ma_note');
+		$fill = $this->migration($dir, 2, 'INSERT INTO ma_note VALUES (1)', 'DELETE FROM ma_note');
+
+		$action->actionStatus(['migrate/status']);
+		$out = $this->_out->flush();
+		$this->assertMatchesRegularExpression('/pending\s+' . $create . '/', $out);
+		$this->assertStringContainsString('0 applied, 3 pending', $out);
+
+		$action->actionUp(['migrate/up', '2']);
+		$out = $this->_out->flush();
+		// The created file carries the current time, so it sorts before the two of 2027.
+		$this->assertStringContainsString('Applied ' . $create, $out);
+		$this->assertStringNotContainsString('Applied ' . $fill, $out);
+		$this->assertStringContainsString('2 applied', $out);
+		$this->assertSame(0, (int) $this->_connection->createCommand('SELECT COUNT(*) FROM ma_note')->queryScalar());
+
+		$action->actionUp(['migrate/up']);
+		$out = $this->_out->flush();
+		$this->assertStringContainsString('Applied ' . $fill, $out);
+		$this->assertStringContainsString('1 applied', $out);
+		$this->assertSame(1, (int) $this->_connection->createCommand('SELECT COUNT(*) FROM ma_note')->queryScalar());
+		$action->actionUp(['migrate/up']);
+		$this->assertStringContainsString('Nothing to apply.', $this->_out->flush());
+
+		$action->actionStatus(['migrate/status']);
+		$out = $this->_out->flush();
+		$this->assertMatchesRegularExpression('/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\s+' . $fill . '/', $out);
+		$this->assertStringContainsString('3 applied, 0 pending', $out);
+
+		$action->actionDown(['migrate/down']);
+		$this->assertStringContainsString('1 taken back', $this->_out->flush());
+		$action->actionDown(['migrate/down', '2']);
+		$out = $this->_out->flush();
+		$this->assertStringContainsString('Took back ' . $create, $out);
+		$this->assertSame(['ar_migrations'], $this->tables());
+		$action->actionDown(['migrate/down']);
+		$this->assertStringContainsString('Nothing to take back.', $this->_out->flush());
+	}
+
+	public function testPathAndTable_comeFromTheOptionsThenTheModule()
+	{
+		$config = new TActiveRecordConfig();
+		$this->assertSame('Application.migrations', $config->getMigrationPath());
+		$this->assertSame('ar_migrations', $config->getMigrationTable());
+		$config->setMigrationPath('Application.db');
+		$config->setMigrationTable('module_versions');
+		Prado::getApplication()->setModule('ar-migrate-test', $config);
+		mkdir($this->_app . '/db');
+		mkdir($this->_app . '/other');
+		$this->migration($this->_app . '/db', 1, 'CREATE TABLE ma_module (id INTEGER)', 'DROP TABLE ma_module');
+
+		$action = $this->newAction();
+		$action->actionUp(['migrate/up']);
+		$this->assertSame(['ma_module', 'module_versions'], $this->tables());
+
+		$action = $this->newAction();
+		$action->setPath($this->_app . '/other');
+		$action->setTable('option_versions');
+		$action->actionStatus(['migrate/status']);
+		$this->assertStringContainsString('No migrations in', $this->_out->flush());
+		$this->assertContains('option_versions', $this->tables());
+	}
+
+	public function testErrors_areWrittenAndNothingRuns()
+	{
+		$action = $this->newAction();
+		$action->actionUp(['migrate/up']);
+		$this->assertStringContainsString('does not exist', $this->_out->flush());
+
+		$action = $this->newAction();
+		$action->setPath(sys_get_temp_dir());
+		$action->actionCreate(['migrate/create', 'outside']);
+		$this->assertStringContainsString('must be within directory', $this->_out->flush());
+
+		$action = $this->newAction();
+		$action->actionCreate(['migrate/create', 'two words']);
+		$this->assertStringContainsString('not a valid migration name', str_replace("\n", ' ', $this->_out->flush()));
+
+		$action = $this->newAction();
+		$action->setTable('bad name');
+		$action->actionStatus(['migrate/status']);
+		$this->assertStringContainsString('not a valid name', str_replace("\n", ' ', $this->_out->flush()));
+
+		TActiveRecordManager::getInstance(new TActiveRecordManager());
+		$action = $this->newAction();
+		$action->actionStatus(['migrate/status']);
+		$this->assertStringContainsString('no database connection', str_replace("\n", ' ', $this->_out->flush()));
+		$this->assertSame([], $this->tables());
+	}
+}

@@ -36,6 +36,7 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - `prado-cli activerecord/generate` and `generate-all` take `--attributes` and `--namespace=<ns>`. With `--attributes` a class has typed nullable properties, `#[TRecordTable]`, and `#[TRecordColumn]` where a column name is not an identifier; `generate-all` adds `TBelongsTo`, `THasMany`, and `THasOne` properties from the foreign keys. Without the option the output is unchanged.
 - Scaffold column lists. `Columns`, `ExcludedColumns`, and `ReadOnlyColumns` on every scaffold control choose and order the columns of the list, the edit form, and the search, and make inputs read only. `TScaffoldView` passes them to its parts. An unknown name throws `scaffold_invalid_column`.
 - `TScaffoldEditView` raises `OnSaved` and `OnSaveFailed` with a `TScaffoldSaveEventParameter`, and shows `SaveFailedMessage` or `StaleMessage` in its `MessageLabel`.
+- Migrations. A `TMigration` class has `up()` and `down()`; `TMigrationManager` runs the files of a directory in name order and records them in a version table (`ar_migrations`); `prado-cli migrate/status`, `migrate/up`, `migrate/down`, and `migrate/create` are its commands. `TActiveRecordConfig` gains `MigrationPath` and `MigrationTable`. A migration runs in a transaction except on MySQL and Oracle.
 
 ### Changed
 

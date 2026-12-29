@@ -14,6 +14,7 @@ use Prado\Data\TDataSourceConfig;
 use Prado\IModuleDependency;
 use Prado\Prado;
 use Prado\Shell\Actions\TActiveRecordAction;
+use Prado\Shell\Actions\TActiveRecordMigrationAction;
 use Prado\Shell\TShellApplication;
 use Prado\TPropertyValue;
 
@@ -102,6 +103,53 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 	public const DEFAULT_GATEWAY_CLASS = \Prado\Data\ActiveRecord\TActiveRecordGateway::class;
 
 	/**
+	 * The default directory of the migration files, as a dot namespace.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public const DEFAULT_MIGRATION_PATH = 'Application.migrations';
+
+	private string $_migrationPath = self::DEFAULT_MIGRATION_PATH;
+
+	private string $_migrationTable = \Prado\Data\ActiveRecord\Migrations\TMigrationManager::DEFAULT_TABLE;
+
+	/**
+	 * @return string the directory of the migration files that `prado-cli migrate` runs,
+	 *   as a dot namespace or a path. Defaults to `Application.migrations`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getMigrationPath(): string
+	{
+		return $this->_migrationPath;
+	}
+
+	/**
+	 * @param string $value the directory of the migration files, as a dot namespace or a path.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setMigrationPath($value): void
+	{
+		$this->_migrationPath = TPropertyValue::ensureString($value);
+	}
+
+	/**
+	 * @return string the version table of `prado-cli migrate`. Defaults to `ar_migrations`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getMigrationTable(): string
+	{
+		return $this->_migrationTable;
+	}
+
+	/**
+	 * @param string $value the version table.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setMigrationTable($value): void
+	{
+		$this->_migrationTable = TPropertyValue::ensureString($value);
+	}
+
+	/**
 	 * Defaults to {@see \Prado\Data\ActiveRecord\TActiveRecordConfig::DEFAULT_GATEWAY_CLASS DEFAULT_MANAGER_CLASS}
 	 * @var string
 	 */
@@ -165,6 +213,9 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 		$app = $this->getApplication();
 		if ($app instanceof TShellApplication && !$app->hasShellActionClass(TActiveRecordAction::class)) {
 			$app->addShellActionClass(TActiveRecordAction::class);
+		}
+		if ($app instanceof TShellApplication && !$app->hasShellActionClass(TActiveRecordMigrationAction::class)) {
+			$app->addShellActionClass(TActiveRecordMigrationAction::class);
 		}
 	}
 

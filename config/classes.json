@@ -54,5 +54,8 @@
 	"TActiveRecordSession": "Prado\\Data\\ActiveRecord\\TActiveRecordSession",
 	"TActiveRecordResultSet": "Prado\\Data\\ActiveRecord\\TActiveRecordResultSet",
 	"TActiveRecordSavedEventParameter": "Prado\\Data\\ActiveRecord\\TActiveRecordSavedEventParameter",
-	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction"
+	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction",
+	"TActiveRecordMigrationAction": "Prado\\Shell\\Actions\\TActiveRecordMigrationAction",
+	"TMigration": "Prado\\Data\\ActiveRecord\\Migrations\\TMigration",
+	"TMigrationManager": "Prado\\Data\\ActiveRecord\\Migrations\\TMigrationManager"
 }

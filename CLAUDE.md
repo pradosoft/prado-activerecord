@@ -84,11 +84,13 @@ src/
 │   ├── TActiveRecordSavedEventParameter.php — OnInserted/OnUpdated/OnSaved parameter (Operation, ModifiedPropertyNames)
 │   ├── TActiveRecordInvalidFinderResult.php  — enum: Null | Exception
 │   ├── Exceptions/                   — TActiveRecordException, TActiveRecordConfigurationException, TActiveRecordStaleException, messages.txt
+│   ├── Migrations/                   — TMigration (up/down, execute) and TMigrationManager (version table, up, down, status, create)
 │   ├── Relations/                    — TActiveRecordRelation and HasMany, HasOne, BelongsTo, HasManyAssociation, RelationContext
 │   └── Scaffold/                     — TScaffoldBase, TScaffoldListView, TScaffoldEditView, TScaffoldSearch, TScaffoldView (+ .tpl, style.css)
 │       └── InputBuilder/             — TScaffoldInputBase/Common and one T<Driver>ScaffoldInput per driver
 └── Shell/Actions/
-    └── TActiveRecordAction.php       — prado-cli `activerecord/generate` / `generate-all`
+    ├── TActiveRecordAction.php       — prado-cli `activerecord/generate` / `generate-all`
+    └── TActiveRecordMigrationAction.php — prado-cli `migrate/status`, `up`, `down`, `create`
 ```
 
 ### Test Layout

@@ -228,6 +228,7 @@ class PlayersRecord extends TActiveRecord
 
 ## See Also
 
+- [Migrations](migrations.md) for the `prado-cli migrate` command
 - [Prado Integration](integration.md): the module that registers the command
 - [Record Classes](records.md): what to add to a generated class
 - [Migration](migration.md): how registration changed from the framework-bundled action
