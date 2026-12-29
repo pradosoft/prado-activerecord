@@ -103,6 +103,16 @@ CREATE TABLE lock_articles (
   CONSTRAINT pk_lock_articles PRIMARY KEY (article_id)
 );
 
+DROP TABLE IF EXISTS stamp_notes;
+CREATE TABLE stamp_notes (
+  note_id NUMBER(10) NOT NULL,
+  title VARCHAR2(100) NOT NULL,
+  created_at NUMBER(10),
+  updated_at NUMBER(10),
+  deleted_at NUMBER(10),
+  CONSTRAINT pk_stamp_notes PRIMARY KEY (note_id)
+);
+
 DROP TABLE IF EXISTS cast_items;
 CREATE TABLE cast_items (
   item_id NUMBER(10) NOT NULL,

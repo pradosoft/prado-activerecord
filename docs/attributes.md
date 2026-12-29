@@ -45,6 +45,8 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
 | `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
+| `TRecordCreatedAt`, `TRecordUpdatedAt` | public property | none | none; see [Timestamps and Soft Delete](timestamps.md) |
+| `TRecordDeletedAt` | public property | none | none; the class soft-deletes, see [Timestamps and Soft Delete](timestamps.md#soft-delete) |
 | `THasMany` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_MANY` |
 | `THasOne` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `BELONGS_TO` |

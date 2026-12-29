@@ -85,6 +85,15 @@ CREATE TABLE lock_articles (
   PRIMARY KEY (article_id)
 );
 
+CREATE TABLE stamp_notes (
+  note_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at INTEGER,
+  updated_at INTEGER,
+  deleted_at INTEGER,
+  PRIMARY KEY (note_id)
+);
+
 CREATE TABLE cast_items (
   item_id INTEGER NOT NULL,
   item_name VARCHAR(50) NOT NULL,

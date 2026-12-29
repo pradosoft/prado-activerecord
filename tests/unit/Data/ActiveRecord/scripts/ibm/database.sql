@@ -102,6 +102,16 @@ CREATE TABLE lock_articles (
   PRIMARY KEY (article_id)
 );
 
+DROP TABLE stamp_notes;
+CREATE TABLE stamp_notes (
+  note_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at INTEGER,
+  updated_at INTEGER,
+  deleted_at INTEGER,
+  PRIMARY KEY (note_id)
+);
+
 DROP TABLE cast_items;
 CREATE TABLE cast_items (
   item_id INTEGER NOT NULL,

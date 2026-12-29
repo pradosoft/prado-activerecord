@@ -13,6 +13,9 @@ namespace Prado\Data\ActiveRecord;
 use Prado\Data\ActiveRecord\Attributes\TRecordColumn;
 use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
+use Prado\Data\ActiveRecord\Attributes\TRecordCreatedAt;
+use Prado\Data\ActiveRecord\Attributes\TRecordDeletedAt;
+use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordVersion;
 use Prado\Data\ActiveRecord\Casts\IRecordCast;
 use Prado\Data\ActiveRecord\Casts\TDateTimeCast;
@@ -75,6 +78,8 @@ class TActiveRecordDefinition
 	private array $_casts = [];
 	/** @var ?string the name of the property with {@see TRecordVersion}. */
 	private ?string $_versionProperty = null;
+	/** @var array<string, string> attribute class => the name of the property with {@see TRecordCreatedAt}, {@see TRecordUpdatedAt}, or {@see TRecordDeletedAt}. */
+	private array $_timeProperties = [];
 
 	/**
 	 * Returns the definition of a record class, built on the first call for the class.
@@ -124,6 +129,14 @@ class TActiveRecordDefinition
 					throw new TActiveRecordConfigurationException('ar_version_multiple', $className, $this->_versionProperty, $name);
 				}
 				$this->_versionProperty = $name;
+			}
+			foreach ([TRecordCreatedAt::class, TRecordUpdatedAt::class, TRecordDeletedAt::class] as $attributeClass) {
+				if (count($property->getAttributes($attributeClass)) > 0) {
+					if (isset($this->_timeProperties[$attributeClass])) {
+						throw new TActiveRecordConfigurationException('ar_time_property_multiple', $className, substr((string) strrchr($attributeClass, '\\'), 1), $this->_timeProperties[$attributeClass], $name);
+					}
+					$this->_timeProperties[$attributeClass] = $name;
+				}
 			}
 			$isRelation = false;
 			foreach ($property->getAttributes(TRecordRelation::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
@@ -200,6 +213,31 @@ class TActiveRecordDefinition
 	public function getVersionProperty(): ?string
 	{
 		return $this->_versionProperty;
+	}
+
+	/**
+	 * @return ?string the name of the property with {@see TRecordCreatedAt}; null when the class has none.
+	 */
+	public function getCreatedAtProperty(): ?string
+	{
+		return $this->_timeProperties[TRecordCreatedAt::class] ?? null;
+	}
+
+	/**
+	 * @return ?string the name of the property with {@see TRecordUpdatedAt}; null when the class has none.
+	 */
+	public function getUpdatedAtProperty(): ?string
+	{
+		return $this->_timeProperties[TRecordUpdatedAt::class] ?? null;
+	}
+
+	/**
+	 * @return ?string the name of the property with {@see TRecordDeletedAt}; null when
+	 *   the class does not soft-delete.
+	 */
+	public function getDeletedAtProperty(): ?string
+	{
+		return $this->_timeProperties[TRecordDeletedAt::class] ?? null;
 	}
 
 	/**

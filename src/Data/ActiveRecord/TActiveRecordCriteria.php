@@ -34,4 +34,25 @@ use Prado\Data\DataGateway\TSqlCriteria;
  */
 class TActiveRecordCriteria extends TSqlCriteria
 {
+	private TActiveRecordDeletedRows $_deletedRows = TActiveRecordDeletedRows::Exclude;
+
+	/**
+	 * @return TActiveRecordDeletedRows the rows of a soft-deleting record class the
+	 *   criteria reads; `Exclude` by default. A class without
+	 *   {@see Attributes\TRecordDeletedAt} ignores it.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getDeletedRows(): TActiveRecordDeletedRows
+	{
+		return $this->_deletedRows;
+	}
+
+	/**
+	 * @param string|TActiveRecordDeletedRows $value `Exclude`, `Include`, or `Only`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setDeletedRows(string|TActiveRecordDeletedRows $value): void
+	{
+		$this->_deletedRows = is_string($value) ? TActiveRecordDeletedRows::from(ucfirst(strtolower($value))) : $value;
+	}
 }

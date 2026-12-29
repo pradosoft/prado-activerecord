@@ -160,6 +160,16 @@ CREATE TABLE `lock_articles` (
   PRIMARY KEY (`article_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+DROP TABLE IF EXISTS `stamp_notes`;
+CREATE TABLE `stamp_notes` (
+  `note_id` INT NOT NULL,
+  `title` VARCHAR(100) NOT NULL,
+  `created_at` INT NULL,
+  `updated_at` INT NULL,
+  `deleted_at` INT NULL,
+  PRIMARY KEY (`note_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
 DROP TABLE IF EXISTS cast_items;
 CREATE TABLE cast_items (
   item_id INT NOT NULL,

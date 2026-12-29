@@ -240,6 +240,12 @@ Rules for all three:
 
 ---
 
+## Soft-Deleted Rows
+
+A query of a class with a `TRecordDeletedAt` property reads the rows that are not deleted. `withDeleted()` reads every row and `onlyDeleted()` reads the deleted rows. `delete()` marks the rows and `forceDelete()` removes them. `update()` and `insert()` add the `TRecordUpdatedAt` and `TRecordCreatedAt` columns the values do not name. See [Timestamps and Soft Delete](timestamps.md).
+
+---
+
 ## Row Locks
 
 `lockForUpdate()` makes `all()`, `one()`, and `rows()` lock the rows they read until the transaction ends.

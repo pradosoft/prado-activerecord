@@ -119,6 +119,7 @@ class TActiveRecordQuery
 	private array $_joins = [];
 	private bool $_distinct = false;
 	private bool $_lock = false;
+	private TActiveRecordDeletedRows $_deletedRows = TActiveRecordDeletedRows::Exclude;
 	/** @var string[] the SQL of the GROUP BY columns. */
 	private array $_groups = [];
 	/** @var string[] the SQL of the HAVING conditions. */
@@ -428,6 +429,63 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Reads every row of a soft-deleting record class, the deleted ones included
+	 * ({@see Attributes\TRecordDeletedAt}). A class that does not soft-delete ignores it.
+	 * @return $this
+	 */
+	public function withDeleted(): static
+	{
+		$this->_deletedRows = TActiveRecordDeletedRows::Include;
+		return $this;
+	}
+
+	/**
+	 * Reads the deleted rows of a soft-deleting record class alone.
+	 * @return $this
+	 */
+	public function onlyDeleted(): static
+	{
+		$this->_deletedRows = TActiveRecordDeletedRows::Only;
+		return $this;
+	}
+
+	/**
+	 * @return TActiveRecordDeletedRows the rows of a soft-deleting record class the query
+	 *   reads: `Exclude` by default, `Include` after {@see withDeleted()}, `Only` after {@see onlyDeleted()}.
+	 */
+	public function getDeletedRows(): TActiveRecordDeletedRows
+	{
+		return $this->_deletedRows;
+	}
+
+	/**
+	 * @return string the condition on the deleted-at column of the finder's table that
+	 *   {@see getDeletedRows()} asks for, with {@see MAIN} before the column; empty when none applies.
+	 */
+	private function getDeletedRowsSql(): string
+	{
+		$finder = $this->getRecordFinder();
+		if ($this->_deletedRows === TActiveRecordDeletedRows::Include || ($column = $finder->getRecordGateway()->getDeletedAtColumn($finder)) === null) {
+			return '';
+		}
+		return self::MAIN . $this->getTableInfo()->getColumn($column)->getColumnName()
+			. ($this->_deletedRows === TActiveRecordDeletedRows::Only ? ' IS NOT NULL' : ' IS NULL');
+	}
+
+	/**
+	 * @return string the condition of the query with the one of {@see getDeletedRowsSql()}, as the query keeps it.
+	 */
+	private function getScopedConditionSql(): string
+	{
+		$condition = $this->getConditionSql();
+		$scope = $this->getDeletedRowsSql();
+		if ($scope === '') {
+			return $condition;
+		}
+		return $condition === '' ? $scope : '(' . $condition . ') AND ' . $scope;
+	}
+
+	/**
 	 * @param bool $distinct true to return each distinct row once.
 	 * @return $this
 	 */
@@ -546,7 +604,14 @@ class TActiveRecordQuery
 		if (!isset($this->_joins[$key])) {
 			[$sql, $condition, $parameters] = $handler->createJoin($type);
 			$on = $this->createRawCondition((string) $condition, $parameters);
-			$this->_joins[$key] = ['sql' => $sql . ($on === '' ? '' : ' AND ' . $on), 'finder' => $context->getForeignRecordFinder()];
+			$foreign = $context->getForeignRecordFinder();
+			$sql .= $on === '' ? '' : ' AND ' . $on;
+			if (($deleted = $foreign->getRecordGateway()->getDeletedAtColumn($foreign)) !== null) {
+				// The rows a soft-deleting related class has deleted do not join.
+				$tableInfo = $foreign->getRecordTableInfo();
+				$sql .= ' AND ' . $tableInfo->getTableFullName() . '.' . $tableInfo->getColumn($deleted)->getColumnName() . ' IS NULL';
+			}
+			$this->_joins[$key] = ['sql' => $sql, 'finder' => $foreign];
 		}
 		return $this;
 	}
@@ -793,6 +858,33 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Deletes the matching rows with one DELETE statement, also in a soft-deleting
+	 * class, where {@see delete()} writes the deleted-at time. {@see withDeleted()}
+	 * and {@see onlyDeleted()} state which rows of such a class match.
+	 * ```php
+	 * ArticleRecord::query()->onlyDeleted()->where('deleted', '<', $lastYear)->forceDelete();
+	 * ```
+	 * @throws TActiveRecordException when the query has no condition, has a limit or an
+	 *   offset, or has a join, a group, a select list, or `distinct()`.
+	 * @return int the number of rows deleted.
+	 */
+	public function forceDelete(): int
+	{
+		$finder = $this->getRecordFinder();
+		if ($this->getIsCompound()) {
+			throw new TActiveRecordException('ar_query_compound', 'forceDelete()', $finder::class);
+		}
+		if ($this->getLimit() !== null || $this->getOffset() !== null) {
+			throw new TActiveRecordException('ar_query_delete_limit', $finder::class);
+		}
+		$criteria = $this->createConditionCriteria();
+		if (trim((string) $criteria->getCondition()) === '') {
+			throw new TActiveRecordException('ar_delete_all_unconditional', $finder::class);
+		}
+		return (int) $finder->getRecordGateway()->forceDeleteRecordsByCriteria($finder, $criteria);
+	}
+
+	/**
 	 * Updates the matching rows with one statement.
 	 * ```php
 	 * PlayerRecord::query()->where('team_id', 3)->update(['active' => false, 'rank' => Rank::Retired]);
@@ -814,12 +906,16 @@ class TActiveRecordQuery
 		if ($this->getLimit() !== null || $this->getOffset() !== null) {
 			throw new TActiveRecordException('ar_query_update_limit', $finder::class);
 		}
-		$condition = $this->compile($this->getConditionSql(), false);
-		if ($condition === '') {
+		if ($this->getConditionSql() === '') {
 			throw new TActiveRecordException('ar_query_update_unconditional', $finder::class);
 		}
+		$condition = $this->compile($this->getScopedConditionSql(), false);
 		if (count($values) === 0) {
 			return 0;
+		}
+		$updated = $finder::getRecordDefinition()->getUpdatedAtProperty();
+		if ($updated !== null && !$this->getIsColumnNamed($updated, array_map('strval', array_keys($values)))) {
+			$values[$updated] = $finder->createRecordTimestamp($updated);
 		}
 		$parameters = $this->getParameters();
 		$sets = [];
@@ -866,6 +962,7 @@ class TActiveRecordQuery
 		$finder = $this->getRecordFinder();
 		$names = null;
 		$columns = [];
+		$stamps = [];
 		$data = [];
 		foreach ($rows as $row) {
 			if ($names === null) {
@@ -873,12 +970,19 @@ class TActiveRecordQuery
 				foreach ($names as $name) {
 					$columns[] = $this->getWriteColumnSql($name);
 				}
+				$definition = $finder::getRecordDefinition();
+				foreach ([$definition->getCreatedAtProperty(), $definition->getUpdatedAtProperty()] as $property) {
+					if ($property !== null && count($names) > 0 && !$this->getIsColumnNamed($property, $names)) {
+						$stamps[$property] = $finder->createRecordTimestamp($property);
+						$columns[] = $this->getWriteColumnSql($property);
+					}
+				}
 			}
 			if (count($row) === 0 || array_map('strval', array_keys($row)) !== $names) {
 				throw new TActiveRecordException('ar_query_insert_columns', $finder::class, implode(', ', $names));
 			}
 			$values = [];
-			foreach ($row as $name => $value) {
+			foreach ($row + $stamps as $name => $value) {
 				$values[] = $this->getDatabaseValue((string) $name, $value);
 			}
 			$data[] = $values;
@@ -1117,6 +1221,7 @@ class TActiveRecordQuery
 	{
 		$criteria = new TActiveRecordCriteria();
 		$criteria->setCondition($this->getCondition());
+		$criteria->setDeletedRows($this->_deletedRows);
 		foreach ($this->getParameters() as $name => $value) {
 			$criteria->getParameters()->add($name, $value);
 		}
@@ -1551,7 +1656,7 @@ class TActiveRecordQuery
 		foreach ($this->_joins as $join) {
 			$sql .= ' ' . $join['sql'];
 		}
-		if (($condition = $this->getConditionSql()) !== '') {
+		if (($condition = $this->getScopedConditionSql()) !== '') {
 			$sql .= ' WHERE ' . $condition;
 		}
 		if (count($this->_groups) > 0) {
@@ -1639,6 +1744,22 @@ class TActiveRecordQuery
 		$builder->bindArrayValues($command, $parameters);
 		$gatewayCommand->onCreateCommand($command, new TActiveRecordCriteria());
 		return (int) $command->execute();
+	}
+
+	/**
+	 * @param string $property a property name.
+	 * @param string[] $names property names or column names.
+	 * @return bool true when one of the names resolves to the column of the property.
+	 */
+	private function getIsColumnNamed(string $property, array $names): bool
+	{
+		$column = $this->getColumnName($property);
+		foreach ($names as $name) {
+			if (!str_contains($name, '.') && $this->getColumnName($name) === $column) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

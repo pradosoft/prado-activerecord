@@ -12,6 +12,9 @@
 	"TJsonCast": "Prado\\Data\\ActiveRecord\\Casts\\TJsonCast",
 	"TActiveRecordStaleException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordStaleException",
 	"TRecordVersion": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordVersion",
+	"TRecordCreatedAt": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordCreatedAt",
+	"TRecordUpdatedAt": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordUpdatedAt",
+	"TRecordDeletedAt": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordDeletedAt",
 	"TActiveRecordConfigurationException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordConfigurationException",
 	"TActiveRecordException": "Prado\\Data\\ActiveRecord\\Exceptions\\TActiveRecordException",
 	"TActiveRecordBelongsTo": "Prado\\Data\\ActiveRecord\\Relations\\TActiveRecordBelongsTo",
@@ -46,6 +49,7 @@
 	"TActiveRecordLazyLoading": "Prado\\Data\\ActiveRecord\\TActiveRecordLazyLoading",
 	"TActiveRecordManager": "Prado\\Data\\ActiveRecord\\TActiveRecordManager",
 	"TActiveRecordQuery": "Prado\\Data\\ActiveRecord\\TActiveRecordQuery",
+	"TActiveRecordDeletedRows": "Prado\\Data\\ActiveRecord\\TActiveRecordDeletedRows",
 	"TActiveRecordResultSet": "Prado\\Data\\ActiveRecord\\TActiveRecordResultSet",
 	"TActiveRecordSavedEventParameter": "Prado\\Data\\ActiveRecord\\TActiveRecordSavedEventParameter",
 	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction"

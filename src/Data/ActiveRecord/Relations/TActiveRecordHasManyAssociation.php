@@ -584,6 +584,11 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		if (($where = $criteria->getCondition()) === null) {
 			$where = '1=1';
 		}
+		$finder = $this->getContext()->getForeignRecordFinder();
+		if (($deleted = $finder->getRecordGateway()->getDeletedAtColumn($finder)) !== null) {
+			// The rows a soft-deleting related class has deleted are left out.
+			$where = '(' . $where . ') AND ' . $fkTable . '.' . $this->getForeignTable()->getColumn($deleted)->getColumnName() . ' IS NULL';
+		}
 		$fkColumns = $this->getForeignColumns();
 		$sql = "SELECT {$fkColumns}, {$srcColumns} FROM {$fkTable} {$innerJoin} WHERE {$where}";
 

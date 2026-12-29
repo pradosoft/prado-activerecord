@@ -16,6 +16,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `chunk()`, `each()` and `stream()`, set-based `update()`, `insert()` and `delete()`, `join()`, `groupBy()` and `rows()`, `with()` and nested eager loading, relations as queries |
 | [Relations](relations.md) | `$RELATIONS`, the four relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records |
 | [Events](events.md) | `OnSaving`, `OnInsert`, `OnUpdate`, `OnDelete`, the after events `OnInserted`, `OnUpdated`, `OnSaved`, `OnDeleted`, `OnLoaded`, the command events, and their order during `save()` and `delete()` |
+| [Timestamps and Soft Delete](timestamps.md) | `TRecordCreatedAt`, `TRecordUpdatedAt`, `TRecordDeletedAt` (2.0): the times a write sets, soft `delete()`, `restore()`, `forceDelete()`, `withDeleted()` and `onlyDeleted()` |
 | [Transactions](transactions.md) | `transaction()` (2.0): commit and rollback of a function, savepoints for nested calls, retry after a deadlock, `lockForUpdate()`, the statements per driver |
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |
 | [Command Line](cli.md) | `prado-cli activerecord/generate` and `activerecord/generate-all` |
@@ -81,3 +82,4 @@ The first element of a `$RELATIONS` entry is one of these `TActiveRecord` consta
 - [Finders](finders.md): loading, counting, and deleting rows
 - [Queries](queries.md): the fluent query, eager loading, and relations as queries (2.0)
 - [Transactions](transactions.md): `transaction()` and savepoints (2.0)
+- [Timestamps and Soft Delete](timestamps.md): time attributes and soft delete (2.0)

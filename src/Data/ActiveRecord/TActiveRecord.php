@@ -1071,6 +1071,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 				$this->onInsert($param);
 			}
 			if ($param->getIsValid()) {
+				$this->applyRecordTimestamps(true);
 				$modified = $this->getModifiedPropertyNames();
 				if ($gateway->insert($this)) {
 					$this->_recordState = self::STATE_LOADED;
@@ -1084,6 +1085,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 				$this->onUpdate($param);
 			}
 			if ($param->getIsValid()) {
+				$this->applyRecordTimestamps(false);
 				$modified = $this->getModifiedPropertyNames();
 				if ($gateway->update($this)) {
 					$this->raiseSavedEvents(TActiveRecordSavedEventParameter::UPDATE, $modified);
@@ -1101,9 +1103,51 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * Deletes the current record from the database. Once deleted, this object
 	 * can not be saved again in the same instance. The row is selected by
 	 * {@see getRecordKeys()}.
+	 *
+	 * A class with a {@see Attributes\TRecordDeletedAt} property soft-deletes: the
+	 * call writes the current time to that column with an UPDATE and keeps the row.
+	 * The record stays loaded, and {@see restore()} clears the column.
+	 *
+	 * | Soft-deleting record | Result |
+	 * |---|---|
+	 * | not deleted | OnDelete, the UPDATE, OnDeleted; other modified columns are written with it |
+	 * | already deleted | no statement; returns true |
 	 * @return bool true if the record was deleted successfully, false otherwise.
 	 */
 	public function delete()
+	{
+		if ($this->_recordState !== self::STATE_LOADED) {
+			throw new TActiveRecordException('ar_delete_invalid', $this::class);
+		}
+		$property = static::getRecordDefinition()->getDeletedAtProperty();
+		if ($property === null) {
+			return $this->forceDelete();
+		}
+		if ($this->getRecordPropertyValue($property) !== null) {
+			return true;
+		}
+		$param = new TActiveRecordChangeEventParameter();
+		$this->onDelete($param);
+		if (!$param->getIsValid()) {
+			return false;
+		}
+		$this->$property = $this->createRecordTimestamp($property);
+		if ($this->getRecordGateway()->update($this)) {
+			$this->onDeleted(new \Prado\TEventParameter());
+			return true;
+		}
+		$this->$property = null;
+		return false;
+	}
+
+	/**
+	 * Deletes the row of the record with a DELETE statement, also in a soft-deleting
+	 * class. OnDelete is raised first and can stop it; OnDeleted follows. The record
+	 * can not be saved again.
+	 * @return bool true if the row was deleted, false otherwise.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function forceDelete(): bool
 	{
 		if ($this->_recordState === self::STATE_LOADED) {
 			$gateway = $this->getRecordGateway();
@@ -1119,6 +1163,112 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		}
 
 		return false;
+	}
+
+	/**
+	 * Clears the {@see Attributes\TRecordDeletedAt} column of a soft-deleted record
+	 * with {@see save()}, which raises the update events and sets the
+	 * {@see Attributes\TRecordUpdatedAt} column.
+	 * @throws TActiveRecordException when the class has no TRecordDeletedAt property (`ar_soft_delete_undefined`).
+	 * @return bool true when the record is not deleted after the call.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function restore(): bool
+	{
+		$property = static::getRecordDefinition()->getDeletedAtProperty();
+		if ($property === null) {
+			throw new TActiveRecordException('ar_soft_delete_undefined', $this::class);
+		}
+		if ($this->getRecordPropertyValue($property) === null) {
+			return true;
+		}
+		$deleted = $this->$property;
+		$this->$property = null;
+		if ($this->save()) {
+			return true;
+		}
+		$this->$property = $deleted;
+		return false;
+	}
+
+	/**
+	 * @return bool true when the class soft-deletes and the
+	 *   {@see Attributes\TRecordDeletedAt} property of the record holds a time.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsSoftDeleted(): bool
+	{
+		$property = static::getRecordDefinition()->getDeletedAtProperty();
+		return $property !== null && $this->getRecordPropertyValue($property) !== null;
+	}
+
+	/**
+	 * Creates the current time for a {@see Attributes\TRecordCreatedAt},
+	 * {@see Attributes\TRecordUpdatedAt}, or {@see Attributes\TRecordDeletedAt}
+	 * property. A record class overrides it to change the clock or the form.
+	 *
+	 * | Property type | Value |
+	 * |---|---|
+	 * | `DateTimeImmutable`, `DateTimeInterface` | a `DateTimeImmutable` of the current second |
+	 * | `DateTime` | a `DateTime` of the current second |
+	 * | `int` | the Unix time |
+	 * | any other | `Y-m-d H:i:s` text in the default time zone |
+	 * @param string $property the property name.
+	 * @param bool $database true to return the value as the column stores it, through the cast of the property.
+	 * @return mixed the time.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function createRecordTimestamp(string $property, bool $database = false): mixed
+	{
+		$type = (new ReflectionProperty($this, $property))->getType();
+		$name = $type instanceof \ReflectionNamedType ? $type->getName() : '';
+		$time = time();
+		if ($name === 'int') {
+			$value = $time;
+		} elseif ($name === \DateTime::class) {
+			$value = (new \DateTime())->setTimestamp($time);
+		} elseif ($name !== '' && is_a($name, \DateTimeInterface::class, true)) {
+			$value = (new \DateTimeImmutable())->setTimestamp($time);
+		} else {
+			$value = date('Y-m-d H:i:s', $time);
+		}
+		if ($database && ($cast = static::getRecordDefinition()->getCasts()[$property] ?? null) !== null) {
+			return $cast->toDatabase($value);
+		}
+		return $value;
+	}
+
+	/**
+	 * Sets the time properties before a write.
+	 *
+	 * | Write | Property | Set when |
+	 * |---|---|---|
+	 * | insert | TRecordCreatedAt, TRecordUpdatedAt | it is null |
+	 * | update | TRecordUpdatedAt | another column property is modified and this one is not |
+	 * @param bool $insert true before an insert, false before an update.
+	 */
+	private function applyRecordTimestamps(bool $insert): void
+	{
+		$definition = static::getRecordDefinition();
+		$updated = $definition->getUpdatedAtProperty();
+		if ($insert) {
+			foreach ([$definition->getCreatedAtProperty(), $updated] as $property) {
+				if ($property !== null && $this->getRecordPropertyValue($property) === null) {
+					$this->$property = $this->createRecordTimestamp($property);
+				}
+			}
+			return;
+		}
+		if ($updated === null) {
+			return;
+		}
+		if ($this->getRecordSnapshot() !== null) {
+			$modified = $this->getModifiedPropertyNames();
+			if (count($modified) === 0 || in_array($updated, $modified, true)) {
+				return;
+			}
+		}
+		$this->$updated = $this->createRecordTimestamp($updated);
 	}
 
 	/**
@@ -1143,6 +1293,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$this->onInsert($param);
 		}
 		if ($param->getIsValid()) {
+			$this->applyRecordTimestamps(true);
 			$modified = $this->getModifiedPropertyNames();
 			$result = $this->getRecordGateway()->insertOrIgnore($this, $conflictColumns);
 			if ($result !== false) {
@@ -1184,6 +1335,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$this->onInsert($param);
 		}
 		if ($param->getIsValid()) {
+			$this->applyRecordTimestamps(true);
 			$modified = $this->getModifiedPropertyNames();
 			$result = $this->getRecordGateway()->upsert($this, $updateData, $conflictColumns);
 			if ($result !== false) {

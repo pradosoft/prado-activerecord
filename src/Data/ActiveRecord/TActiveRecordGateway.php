@@ -547,7 +547,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return $command->findByPk($keys);
 		}
 		$criteria->setSelect($select);
-		return $command->find($criteria);
+		return $command->find($this->applyDeletedRows($record, $criteria));
 	}
 
 	/**
@@ -577,7 +577,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return $command->findAllByPk($keys);
 		}
 		$criteria->setSelect($select);
-		return $command->findAll($criteria);
+		return $command->findAll($this->applyDeletedRows($record, $criteria));
 	}
 
 	/**
@@ -649,7 +649,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function findRecordsByCriteria(TActiveRecord $record, $criteria, $iterator = false)
 	{
-		$criteria = $this->applySelectColumns($record, $criteria);
+		$criteria = $this->applySelectColumns($record, $this->applyDeletedRows($record, $criteria));
 		$command = $this->getCommand($record);
 		return $iterator ? $command->findAll($criteria) : $command->find($criteria);
 	}
@@ -687,7 +687,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function findRecordsByIndex(TActiveRecord $record, $criteria, $fields, $values)
 	{
-		$criteria = $this->applySelectColumns($record, $criteria);
+		$criteria = $this->applySelectColumns($record, $this->applyDeletedRows($record, $criteria));
 		return $this->getCommand($record)->findAllByIndex($criteria, $fields, $values);
 	}
 
@@ -699,7 +699,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 */
 	public function countRecords(TActiveRecord $record, $criteria)
 	{
-		return $this->getCommand($record)->count($criteria);
+		return $this->getCommand($record)->count($this->applyDeletedRows($record, $criteria));
 	}
 
 	/**
@@ -1173,24 +1173,125 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
-	 * Delete multiple records using primary keys.
-	 * @param TActiveRecord $record finder instance.
-	 * @param mixed $keys
-	 * @return int number of rows deleted.
+	 * @param TActiveRecord $record a record or finder.
+	 * @return ?string the table column of the {@see Attributes\TRecordDeletedAt}
+	 *   property, as the metadata names it; null when the class does not soft-delete
+	 *   or the table is schemaless.
+	 * @since 2.0.0 of prado-activerecord
 	 */
-	public function deleteRecordsByPk(TActiveRecord $record, $keys)
+	public function getDeletedAtColumn(TActiveRecord $record): ?string
 	{
-		return $this->getCommand($record)->deleteByPk($keys);
+		$definition = $record::getRecordDefinition();
+		if (($property = $definition->getDeletedAtProperty()) === null) {
+			return null;
+		}
+		$tableInfo = $this->getRecordTableInfo($record);
+		if ($this->getIsSchemaless($tableInfo)) {
+			return null;
+		}
+		$mapping = $definition->getColumnMapping();
+		foreach ($tableInfo->getColumns() as $name => $column) {
+			if (($mapping[strtolower((string) $name)] ?? $name) === $property) {
+				return (string) $name;
+			}
+		}
+		return null;
 	}
 
 	/**
-	 * Delete multiple records by criteria.
+	 * Limits a criteria of a soft-deleting record class to the rows its
+	 * {@see TActiveRecordCriteria::getDeletedRows DeletedRows} states. A criteria of
+	 * another class reads the rows that are not deleted.
+	 * @param TActiveRecord $record the finder.
+	 * @param mixed $criteria the search criteria, or null.
+	 * @return mixed the criteria; a copy with the condition for a soft-deleting class.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function applyDeletedRows(TActiveRecord $record, $criteria)
+	{
+		if (($criteria !== null && !$criteria instanceof TSqlCriteria) || ($column = $this->getDeletedAtColumn($record)) === null) {
+			return $criteria;
+		}
+		$rows = $criteria instanceof TActiveRecordCriteria ? $criteria->getDeletedRows() : TActiveRecordDeletedRows::Exclude;
+		if ($rows === TActiveRecordDeletedRows::Include) {
+			return $criteria;
+		}
+		$criteria = $criteria === null ? new TSqlCriteria() : clone $criteria;
+		$scope = $this->getRecordTableInfo($record)->getColumn($column)->getColumnName()
+			. ($rows === TActiveRecordDeletedRows::Only ? ' IS NOT NULL' : ' IS NULL');
+		$condition = trim((string) $criteria->getCondition());
+		$criteria->setCondition($condition === '' ? $scope : '(' . $condition . ') AND ' . $scope);
+		return $criteria;
+	}
+
+	/**
+	 * Delete records by primary key. A soft-deleting class sets its
+	 * {@see Attributes\TRecordDeletedAt} column on the rows that are not deleted.
+	 * @param TActiveRecord $record active record finder instance.
+	 * @param array $keys primary key values.
+	 * @return int number of records deleted.
+	 */
+	public function deleteRecordsByPk(TActiveRecord $record, $keys)
+	{
+		$command = $this->getCommand($record);
+		if (($column = $this->getDeletedAtColumn($record)) !== null) {
+			$builder = $command->getBuilder();
+			$primary = $command->getTableInfo()->getPrimaryKeys();
+			$keys = (array) $keys;
+			$isComposite = count($primary) > 1;
+			$isList = !$isComposite || (isset($keys[0]) && is_array($keys[0]));
+			if (count($primary) > 0 && count($keys) > 0 && $builder instanceof IDataCriteriaBuilder) {
+				$criteria = $builder->createIndexCriteria($primary, $isList ? $keys : [$keys]);
+				if ($criteria instanceof TSqlCriteria) {
+					return $this->softDeleteRecords($record, $criteria, $column);
+				}
+			}
+		}
+		return $command->deleteByPk($keys);
+	}
+
+	/**
+	 * Delete multiple records by criteria. A soft-deleting class sets its
+	 * {@see Attributes\TRecordDeletedAt} column on the matching rows that are not deleted.
 	 * @param TActiveRecord $record active record finder instance.
 	 * @param TActiveRecordCriteria $criteria search criteria
 	 * @return int number of records.
 	 */
 	public function deleteRecordsByCriteria(TActiveRecord $record, $criteria)
 	{
+		if ($criteria instanceof TSqlCriteria && ($column = $this->getDeletedAtColumn($record)) !== null) {
+			return $this->softDeleteRecords($record, $criteria, $column);
+		}
 		return $this->getCommand($record)->delete($criteria);
+	}
+
+	/**
+	 * Deletes the matching rows with a DELETE statement, also in a soft-deleting
+	 * class. The `DeletedRows` of the criteria states which of its rows match.
+	 * @param TActiveRecord $record active record finder instance.
+	 * @param TActiveRecordCriteria $criteria search criteria
+	 * @return int number of records.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function forceDeleteRecordsByCriteria(TActiveRecord $record, $criteria)
+	{
+		return $this->getCommand($record)->delete($this->applyDeletedRows($record, $criteria));
+	}
+
+	/**
+	 * Writes the current time to the deleted-at column of the matching rows that are not deleted.
+	 * @param TActiveRecord $record the finder.
+	 * @param TSqlCriteria $criteria the rows.
+	 * @param string $column the deleted-at column.
+	 * @return int the number of rows.
+	 */
+	private function softDeleteRecords(TActiveRecord $record, TSqlCriteria $criteria, string $column): int
+	{
+		$criteria = clone $criteria;
+		if ($criteria instanceof TActiveRecordCriteria) {
+			$criteria->setDeletedRows(TActiveRecordDeletedRows::Exclude);
+		}
+		$value = $record->createRecordTimestamp($record::getRecordDefinition()->getDeletedAtProperty(), true);
+		return (int) $this->getCommand($record)->update([$column => $value], $this->applyDeletedRows($record, $criteria));
 	}
 }
