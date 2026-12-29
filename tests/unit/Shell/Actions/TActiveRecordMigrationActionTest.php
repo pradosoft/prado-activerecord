@@ -312,20 +312,23 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 
 	public function testErrors_stopBeforeTheManagerIsCreated()
 	{
+		// The console wraps the text of an error, so the output is compared without white space.
+		$compact = fn (string $out) => preg_replace('/[\s*]+/', '', $out);
+
 		TActiveRecordManager::getInstance(new TActiveRecordManager());
 		$action = $this->newAction();
 		$action->actionStatus(['migrate/status']);
-		$out = $this->_out->flush();
-		$this->assertStringContainsString('no database connection', $out);
-		$this->assertStringNotContainsString('does not exist', $out);
-		$this->assertStringNotContainsString('must be of type', $out);
+		$out = $compact($this->_out->flush());
+		$this->assertStringContainsString('nodatabaseconnection', $out);
+		$this->assertStringNotContainsString('doesnotexist', $out);
+		$this->assertStringNotContainsString('mustbeoftype', $out);
 
 		TActiveRecordManager::getInstance()->setDbConnection($this->_connection);
 		$action = $this->newAction();
 		$action->actionUp(['migrate/up']);
-		$out = $this->_out->flush();
-		$this->assertStringContainsString('does not exist', $out);
-		$this->assertStringNotContainsString('must be of type', $out);
+		$out = $compact($this->_out->flush());
+		$this->assertStringContainsString('doesnotexist', $out);
+		$this->assertStringNotContainsString('mustbeoftype', $out);
 		$this->assertSame([], $this->tables());
 	}
 
