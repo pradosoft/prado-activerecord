@@ -299,4 +299,74 @@ class TMigrationManagerTest extends TestCase
 		$this->assertSame([['id' => 4, 'title' => 'named']], $migration->queryAll('SELECT id, title FROM mm_note WHERE id = ?', [4]));
 		$this->assertSame(1, $migration->execute('UPDATE mm_note SET title = ? WHERE id = ?', ['changed', 4]));
 	}
+
+	public function testUpAndDown_takeTheGivenNumberFromTheRightEnd()
+	{
+		$first = $this->migration(1, '$this->execute("CREATE TABLE mm_a (id INTEGER)");', '$this->execute("DROP TABLE mm_a");');
+		$second = $this->migration(2, '$this->execute("CREATE TABLE mm_b (id INTEGER)");', '$this->execute("DROP TABLE mm_b");');
+		$third = $this->migration(3, '$this->execute("CREATE TABLE mm_c (id INTEGER)");', '$this->execute("DROP TABLE mm_c");');
+		$manager = $this->manager();
+
+		$this->assertSame([], $manager->up(0));
+		$this->assertSame([], $manager->up(-1));
+		$this->assertSame([$first], $manager->up(1));
+		$this->assertSame([$second, $third], $manager->up(2));
+		$this->assertSame([], $manager->down(0));
+		$this->assertSame([], $manager->down(-1));
+		$this->assertSame([$third], $manager->down(1));
+		$this->assertSame([$second, $first], $manager->down(2));
+	}
+
+	public function testUp_driverNameDecidesTheTransactionWithoutRegardToCase()
+	{
+		foreach (['MySQL' => 1, 'OCI' => 1, 'pgsql' => 0] as $driver => $kept) {
+			$connection = new \Prado\Test\Unit\Data\ActiveRecord\DriverNameConnection($driver);
+			$connection->setActive(true);
+			$connection->createCommand('CREATE TABLE mm_run (id INTEGER)')->execute();
+			self::$_serial++;
+			$this->migration(1, '$this->execute("INSERT INTO mm_run VALUES (1)"); $this->execute("INSERT INTO mm_missing VALUES (1)");');
+			$manager = new TMigrationManager($connection, $this->_dir, TMigrationManager::DEFAULT_TABLE);
+			try {
+				$manager->up();
+				$this->fail('The second statement fails.');
+			} catch (\Throwable $e) {
+				$this->assertNotInstanceOf(\PHPUnit\Framework\AssertionFailedError::class, $e);
+			}
+			$this->assertEquals($kept, $connection->createCommand('SELECT COUNT(*) FROM mm_run')->queryScalar(), $driver);
+			$this->assertNull($connection->getCurrentTransaction());
+			foreach (glob($this->_dir . DIRECTORY_SEPARATOR . '*.php') as $file) {
+				unlink($file);
+			}
+		}
+	}
+
+	public function testVersionTable_isCheckedOncePerManagerAndOpensTheConnection()
+	{
+		$connection = new \Prado\Test\Unit\Data\ActiveRecord\DriverNameConnection('sqlite');
+		$manager = new TMigrationManager($connection, $this->_dir, 'mm_versions');
+
+		$this->assertSame([], $manager->getAppliedMigrations());
+		$this->assertTrue($connection->getActive());
+		$count = count($connection->commands);
+		$this->assertSame([], $manager->getAppliedMigrations());
+		$this->assertCount($count + 1, $connection->commands, 'The second call reads the rows and does not check the table again.');
+	}
+
+	public function testGetStatus_listsEveryNameOnceInOrder()
+	{
+		$first = $this->migration(1, '$this->execute("CREATE TABLE mm_s1 (id INTEGER)");');
+		$second = $this->migration(2, '$this->execute("CREATE TABLE mm_s2 (id INTEGER)");');
+		$manager = $this->manager();
+		$manager->up(1);
+		$this->_connection->createCommand("INSERT INTO ar_migrations (version, applied_at) VALUES ('m20200101_000000_gone', '2020-01-01 00:00:00')")->execute();
+
+		$status = $manager->getStatus();
+
+		$this->assertSame(['m20200101_000000_gone', $first, $second], array_keys($status));
+		$this->assertSame(['applied' => '2020-01-01 00:00:00', 'file' => false], $status['m20200101_000000_gone']);
+		$this->assertTrue($status[$first]['file']);
+		$this->assertIsString($status[$first]['applied']);
+		$this->assertSame(['applied' => null, 'file' => true], $status[$second]);
+		$this->assertSame(['m20200101_000000_gone', $first], array_keys($manager->getAppliedMigrations()));
+	}
 }

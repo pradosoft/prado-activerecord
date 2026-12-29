@@ -56,6 +56,9 @@ class TActiveRecordScalarTypeTest extends TestCase
 			'int stays int' => ['qty', 3, 3],
 			'numeric string to float' => ['price', '1.50', 1.5],
 			'int to float' => ['price', 2, 2.0],
+			'bool to float' => ['price', true, 1.0],
+			'negative whole float to int' => ['qty', -3.0, -3],
+			'exponent string to int' => ['qty', '1e2', 100],
 			'int to bool' => ['active', 1, true],
 			'zero to bool' => ['active', 0, false],
 			'string to bool' => ['active', '0', false],
@@ -85,6 +88,10 @@ class TActiveRecordScalarTypeTest extends TestCase
 			'fraction into int' => ['qty', '1.5'],
 			'fraction float into int' => ['qty', 1.5],
 			'text into float' => ['price', 'cheap'],
+			'float beyond the integer range into int' => ['qty', 1.0e30],
+			'infinite float into int' => ['qty', INF],
+			'array into float' => ['price', []],
+			'array into bool' => ['active', []],
 			'array into string' => ['code', []],
 		];
 	}

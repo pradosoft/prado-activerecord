@@ -223,4 +223,116 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertStringContainsString('no database connection', $this->errorText());
 		$this->assertSame([], $this->tables());
 	}
+
+	public function testStatus_writesOneLinePerMigrationAndTheCounts()
+	{
+		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
+		mkdir($dir);
+		$action = $this->newAction();
+
+		$this->assertTrue($action->actionStatus(['migrate/status']));
+		$this->assertSame("  No migrations in {$dir}\n  0 applied, 0 pending\n", str_replace("\r", '', $this->_out->flush()));
+
+		$first = $this->migration($dir, 1, 'CREATE TABLE ma_s1 (id INTEGER)', 'DROP TABLE ma_s1');
+		$second = $this->migration($dir, 2, 'CREATE TABLE ma_s2 (id INTEGER)', 'DROP TABLE ma_s2');
+		$this->assertTrue($action->actionUp(['migrate/up', '1']));
+		$this->assertSame("  Applied {$first}\n  1 applied\n", str_replace("\r", '', $this->_out->flush()));
+
+		$action->actionStatus(['migrate/status']);
+		$out = str_replace("\r", '', $this->_out->flush());
+		$this->assertMatchesRegularExpression('/^  \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ' . $first . '$/m', $out);
+		$this->assertMatchesRegularExpression('/^  pending {14}' . $second . '$/m', $out);
+		$this->assertStringEndsWith("\n  1 applied, 1 pending\n", $out);
+		$this->assertStringNotContainsString('No migrations', $out);
+
+		unlink($dir . DIRECTORY_SEPARATOR . $first . '.php');
+		$action->actionStatus(['migrate/status']);
+		$out = str_replace("\r", '', $this->_out->flush());
+		$this->assertMatchesRegularExpression('/  ' . $first . '  \(file missing\)$/m', $out);
+		$this->assertMatchesRegularExpression('/  ' . $second . '$/m', $out);
+	}
+
+	public function testUpAndDown_readTheNumberFromTheSecondArgument()
+	{
+		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
+		mkdir($dir);
+		$first = $this->migration($dir, 1, 'CREATE TABLE ma_n1 (id INTEGER)', 'DROP TABLE ma_n1');
+		$second = $this->migration($dir, 2, 'CREATE TABLE ma_n2 (id INTEGER)', 'DROP TABLE ma_n2');
+		$third = $this->migration($dir, 3, 'CREATE TABLE ma_n3 (id INTEGER)', 'DROP TABLE ma_n3');
+		$action = $this->newAction();
+
+		$action->actionUp(['migrate/up', '0']);
+		$this->assertSame("  Nothing to apply.\n", str_replace("\r", '', $this->_out->flush()));
+		$action->actionUp(['migrate/up', '']);
+		$this->assertSame("  Applied {$first}\n  Applied {$second}\n  Applied {$third}\n  3 applied\n", str_replace("\r", '', $this->_out->flush()));
+
+		$action->actionDown(['migrate/down', '0']);
+		$this->assertSame("  Nothing to take back.\n", str_replace("\r", '', $this->_out->flush()));
+		$this->assertTrue($action->actionDown(['migrate/down', '']));
+		$this->assertSame("  Took back {$third}\n  1 taken back\n", str_replace("\r", '', $this->_out->flush()));
+		$action->actionDown(['migrate/down', '2']);
+		$this->assertSame("  Took back {$second}\n  Took back {$first}\n  2 taken back\n", str_replace("\r", '', $this->_out->flush()));
+	}
+
+	public function testDirectory_mustLieInsideTheApplicationDirectory()
+	{
+		$sibling = $this->_app . '-other';
+		mkdir($sibling);
+		try {
+			$action = $this->newAction();
+			$action->setPath($sibling);
+			$this->assertTrue($action->actionCreate(['migrate/create', 'outside']));
+			$text = str_replace(' ', '', $this->errorText());
+			$this->assertSame(str_replace(' ', '', 'The migration directory ' . $sibling . ' must be within directory ' . $this->_app), $text);
+			$this->assertSame([], glob($sibling . DIRECTORY_SEPARATOR . '*'));
+		} finally {
+			rmdir($sibling);
+		}
+
+		$action = $this->newAction();
+		$action->setPath($this->_app);
+		$action->actionCreate(['migrate/create', 'inside' . self::$_serial]);
+		$this->assertStringContainsString('Created ' . $this->_app . DIRECTORY_SEPARATOR . 'm', $this->_out->flush());
+	}
+
+	public function testDirectory_isCreatedByCreateOnly()
+	{
+		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
+
+		$action = $this->newAction();
+		$action->actionStatus(['migrate/status']);
+		$this->assertSame(str_replace(' ', '', 'The migration directory ' . $dir . ' does not exist.'), str_replace(' ', '', $this->errorText()));
+		$this->assertDirectoryDoesNotExist($dir);
+
+		$action = $this->newAction();
+		$action->actionCreate(['migrate/create', 'made' . self::$_serial]);
+		$this->assertDirectoryExists($dir);
+		$this->assertSame(0o775 & ~umask(), fileperms($dir) & 0o777);
+	}
+
+	public function testErrors_stopBeforeTheManagerIsCreated()
+	{
+		TActiveRecordManager::getInstance(new TActiveRecordManager());
+		$action = $this->newAction();
+		$action->actionStatus(['migrate/status']);
+		$out = $this->_out->flush();
+		$this->assertStringContainsString('no database connection', $out);
+		$this->assertStringNotContainsString('does not exist', $out);
+		$this->assertStringNotContainsString('must be of type', $out);
+
+		TActiveRecordManager::getInstance()->setDbConnection($this->_connection);
+		$action = $this->newAction();
+		$action->actionUp(['migrate/up']);
+		$out = $this->_out->flush();
+		$this->assertStringContainsString('does not exist', $out);
+		$this->assertStringNotContainsString('must be of type', $out);
+		$this->assertSame([], $this->tables());
+	}
+
+	public function testTable_optionIsTrimmed()
+	{
+		$action = $this->newAction();
+		$action->table = ' versions ';
+		$this->assertSame('versions', $action->getTable());
+	}
 }

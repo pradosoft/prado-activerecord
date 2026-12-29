@@ -9,12 +9,18 @@
 	// The unit suite and the SQLite database cases need no server.
 	"testFrameworkOptions": "--testsuite=unit,db-sqlite",
 	"timeout": 30,
+	// The run fails below this share of killed mutants. Raise it as tests are added;
+	// the summary of the last run in CI gives the current score.
+	"minMsi": 85,
 	"logs": {
 		"text": "build/infection/infection.log",
 		"summary": "build/infection/summary.log",
 		"perMutator": "build/infection/per-mutator.md"
 	},
 	"mutators": {
-		"@default": true
+		"@default": true,
+		// A method made private or protected changes no result that a test can read.
+		"PublicVisibility": false,
+		"ProtectedVisibility": false
 	}
 }

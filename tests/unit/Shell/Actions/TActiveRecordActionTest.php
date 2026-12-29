@@ -768,4 +768,153 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertSame($this->expectedClass('PlainPlayersRecord', 'players', "\tpublic \$id;\n\tpublic \$team_id;"), $this->readGenerated($players));
 	}
+
+	// ---------------------------------------------------------------------
+	// names and types of the generated properties
+	// ---------------------------------------------------------------------
+
+	private function call(TActiveRecordAction $action, string $method, mixed ...$args): mixed
+	{
+		return (new \ReflectionMethod($action, $method))->invoke($action, ...$args);
+	}
+
+	public static function providePropertyNames(): array
+	{
+		return [
+			['name', [], 'name'],
+			['_x9', [], '_x9'],
+			['first name', [], 'first_name'],
+			['first name', ['first_name'], 'first_name_2'],
+			['first name', ['first_name', 'first_name_2'], 'first_name_3'],
+			['2nd', [], '_2nd'],
+			['a-2', [], 'a_2'],
+			['', [], '_'],
+			['this', [], 'this_2'],
+			['this', ['this_2'], 'this_3'],
+			['name', ['name'], 'name'],
+		];
+	}
+
+	/**
+	 * @dataProvider providePropertyNames
+	 */
+	public function testGetPropertyName(string $column, array $taken, string $expected)
+	{
+		$this->assertSame($expected, $this->call($this->newAction(), 'getPropertyName', $column, $taken));
+	}
+
+	public function testGetRelationPropertyName_takesTheFirstFreeCandidate()
+	{
+		$action = $this->newAction();
+
+		$this->assertSame('team', $this->call($action, 'getRelationPropertyName', ['team', 'teams'], []));
+		$this->assertSame('teams', $this->call($action, 'getRelationPropertyName', ['team', 'teams'], ['team']));
+		$this->assertSame('teams_2', $this->call($action, 'getRelationPropertyName', ['team', 'teams'], ['team', 'teams']));
+		$this->assertSame('teams_3', $this->call($action, 'getRelationPropertyName', ['team', 'teams'], ['team', 'teams', 'teams_2']));
+		$this->assertSame('home_team', $this->call($action, 'getRelationPropertyName', ['home team'], []));
+	}
+
+	public static function providePropertyTypes(): array
+	{
+		return [
+			['integer', 'int'], ['int', 'int'], ['INT', 'int'],
+			['boolean', 'bool'], ['bool', 'bool'], ['Boolean', 'bool'],
+			['double', 'float'], ['float', 'float'], ['Float', 'float'],
+			['string', 'string'], ['mixed', 'string'], ['', 'string'],
+		];
+	}
+
+	/**
+	 * @dataProvider providePropertyTypes
+	 */
+	public function testGenerateTypedProperty_mapsThePhpTypeOfTheColumn(string $phpType, string $type)
+	{
+		$column = new class ($phpType) {
+			public function __construct(private string $_type)
+			{
+			}
+
+			public function getPHPType()
+			{
+				return $this->_type;
+			}
+		};
+		$action = $this->newAction();
+
+		$this->assertSame("\tpublic ?{$type} \$score = null;", $this->call($action, 'generateTypedProperty', 'score', $column, 'score'));
+		$this->assertSame(
+			"\t#[TRecordColumn('high score')]\n\tpublic ?{$type} \$high_score = null;",
+			$this->call($action, 'generateTypedProperty', 'high_score', $column, 'high score')
+		);
+
+		PradoUnit::setProp($action, '_soap', true);
+		$this->assertSame(
+			"\n\t/**\n\t * @var {$phpType} \$score\n\t * @soapproperty\n\t */\n\tpublic ?{$type} \$score = null;",
+			$this->call($action, 'generateTypedProperty', 'score', $column, 'score')
+		);
+	}
+
+	public function testActionGenerate_fourArgumentsSetSoapOnly()
+	{
+		$action = $this->newAction();
+		$action->actionGenerate(['generate', 'users', self::OUTPUT, 'soap']);
+		$this->assertFlags($action, true, false);
+
+		$action = $this->newAction();
+		$action->actionGenerate(['generate', 'users', self::OUTPUT, 'yes', 'yes']);
+		$this->assertFlags($action, false, false);
+	}
+
+	public function testGenerate_trimsTheCommandLine()
+	{
+		$action = $this->newAction();
+		$action->generate('  generate users ' . self::OUTPUT . ' soap overwrite  ');
+		$this->assertFlags($action, true, true);
+	}
+
+	public function testActionGenerateAll_flagWordsAndMissingSuffix()
+	{
+		$this->memoryConnection('CREATE TABLE widgets (id INTEGER PRIMARY KEY, name TEXT)');
+
+		$action = $this->newAction();
+		$action->actionGenerateAll(['generate-all', 'Application.nowhere', 'soap', 'nope', 'Pre']);
+		$this->assertTrue(PradoUnit::getProp($action, '_soapall'));
+		$this->assertFalse(PradoUnit::getProp($action, '_overwriteall'));
+		$this->assertSame('Pre', PradoUnit::getProp($action, '_prefix'));
+		$this->assertSame('', PradoUnit::getProp($action, '_postfix'));
+
+		$action = $this->newAction();
+		$action->actionGenerateAll(['generate-all', 'Application.nowhere', 'true', 'overwrite']);
+		$this->assertTrue(PradoUnit::getProp($action, '_soapall'));
+		$this->assertTrue(PradoUnit::getProp($action, '_overwriteall'));
+		$this->assertSame('', PradoUnit::getProp($action, '_prefix'));
+
+		$action = $this->newAction();
+		$action->actionGenerateAll(['generate-all', 'Application.nowhere', 'nope', 'true']);
+		$this->assertFalse(PradoUnit::getProp($action, '_soapall'));
+		$this->assertTrue(PradoUnit::getProp($action, '_overwriteall'));
+	}
+
+	public function testFindTableRelations_compositeKeysAndTableNamesInAnotherCase()
+	{
+		$connection = $this->memoryConnection(
+			'CREATE TABLE Orders (region INTEGER, num INTEGER, PRIMARY KEY (region, num))',
+			'CREATE TABLE receipts (num INTEGER, region INTEGER, total INTEGER, PRIMARY KEY (num, region), FOREIGN KEY (region, num) REFERENCES orders (region, num))',
+			'CREATE TABLE lines (id INTEGER PRIMARY KEY, region INTEGER, num INTEGER, FOREIGN KEY (region, num) REFERENCES orders (region, num))'
+		);
+		$action = $this->newAction();
+
+		$relations = $this->call($action, 'findTableRelations', $connection, ['Orders', 'receipts', 'lines']);
+
+		$this->assertSame(['lines', 'orders', 'receipts'], (function (array $keys) {
+			sort($keys);
+			return $keys;
+		})(array_keys($relations)));
+		$this->assertSame([['TBelongsTo', 'Orders', 'region, num', ['orders', 'orders', 'orders_region_num']]], $relations['receipts']);
+		$this->assertSame([['TBelongsTo', 'Orders', 'region, num', ['orders', 'orders', 'orders_region_num']]], $relations['lines']);
+		$this->assertSame([
+			['THasOne', 'Receipts', 'region, num', ['receipts', 'receipts_region_num']],
+			['THasMany', 'Lines', 'region, num', ['lines', 'lines_region_num']],
+		], $relations['orders']);
+	}
 }

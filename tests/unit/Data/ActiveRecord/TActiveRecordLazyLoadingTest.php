@@ -401,8 +401,10 @@ class TActiveRecordLazyLoadingTest extends \PHPUnit\Framework\TestCase
 		$this->assertCount(1, $this->sql);
 		$logs = $logger->deleteLogs(TLogger::WARNING, TActiveRecord::class);
 		$this->assertCount(1, $logs);
-		$this->assertStringContainsString("'players'", $logs[0][TLogger::LOG_MESSAGE]);
-		$this->assertStringContainsString(LzyTeam::class, $logs[0][TLogger::LOG_MESSAGE]);
+		$this->assertSame(
+			"Lazy read of relation 'players' of " . LzyTeam::class . ' loaded it for ' . count($teams) . ' records of one result. Load it with with() in the query.',
+			$logs[0][TLogger::LOG_MESSAGE]
+		);
 
 		LzyTeam::finder()->findByPk(1)->players;
 		$this->assertCount(0, $logger->deleteLogs(TLogger::WARNING, TActiveRecord::class));

@@ -56,6 +56,14 @@ abstract class QryRecord extends TActiveRecord
 		}
 	}
 
+	public static function useConnection(TDbConnection $connection): void
+	{
+		self::closeDatabase();
+		self::$conn = $connection;
+		$connection->setActive(true);
+		$connection->getPdoInstance()->exec(self::SCHEMA);
+	}
+
 	public static function connection()
 	{
 		if (self::$conn === null) {
@@ -130,6 +138,33 @@ class QrySkill extends QryRecord
 {
 	public int $id;
 	public string $name;
+}
+
+/**
+ * A query that builds the lock clause of a named driver family.
+ */
+class QryDialectQuery extends TActiveRecordQuery
+{
+	public string $dialect = '';
+
+	protected function getLockDialect(): string
+	{
+		return $this->dialect;
+	}
+}
+
+/**
+ * A record whose connection the test sets, to read the driver family of a query.
+ */
+class QryDriverRecord extends TActiveRecord
+{
+	public const TABLE = 'qry_player';
+	public static ?TDbConnection $driverConnection = null;
+
+	public function getDbConnection()
+	{
+		return self::$driverConnection;
+	}
 }
 
 /**
@@ -1146,5 +1181,231 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 			$this->assertSame('ar_query_insert_columns', $e->getErrorCode());
 		}
 		$this->assertSame(3, QryTeam::query()->count());
+	}
+
+	// ----- SQL text -----
+
+	public function testWhereNotNull_writesIsNotNull()
+	{
+		$this->assertSame(['ann', 'ben', 'cat'], $this->names(QryPlayer::query()->whereNotNull('team_id')->orderBy('name')->all()));
+		$this->assertStringContainsString('"team_id" IS NOT NULL', end($this->sql));
+
+		$names = $this->names(QryPlayer::query()->where('name', 'dan?')->orWhereNotNull('score')->orderBy('name')->all());
+		$this->assertSame(['ann', 'ben', 'cat', 'dan?'], $names);
+		$this->assertStringContainsString('OR "score" IS NOT NULL', end($this->sql));
+
+		$this->assertSame(['dan?'], $this->names(QryPlayer::query()->whereNull('team_id')->all()));
+		$this->assertStringContainsString('"team_id" IS NULL', end($this->sql));
+	}
+
+	public function testHavingAggregate_writesTheFunctionTheOperatorAndABoundValue()
+	{
+		$rows = QryPlayer::query()->select('team_id')->groupBy('team_id')->havingAggregate(' count ', '*', ' >= ', 2)->rows();
+		$this->assertSame([['team_id' => 1]], $rows);
+		$this->assertMatchesRegularExpression('/ HAVING COUNT\(\*\) >= (:arq\d+|2)$/', end($this->sql));
+
+		$rows = QryPlayer::query()->select('team_id')->whereNotNull('team_id')->groupBy('team_id')
+			->havingAggregate('max', 'score', '!=', 30)->havingAggregate('MIN', 'score', '<', 99)->rows();
+		$this->assertSame([['team_id' => 1]], $rows);
+		$this->assertMatchesRegularExpression('/ HAVING MAX\("qry_player"\."score"\) <> \S+ AND MIN\("qry_player"\."score"\) < \S+$/', end($this->sql));
+	}
+
+	public function testRows_aliasesEachItemOfTheSelectList()
+	{
+		QryPlayer::query()->select('name', 'score')->where('id', 1)->rows();
+		$this->assertStringStartsWith('SELECT "qry_player"."name" AS arc1, "qry_player"."score" AS arc2 FROM', end($this->sql));
+	}
+
+	public function testOne_readsOneRow()
+	{
+		$this->assertSame('ann', QryPlayer::query()->orderBy('name')->one()->name);
+		$this->assertStringContainsString('LIMIT 1', end($this->sql));
+
+		$query = QryPlayer::query()->join('team')->orderBy('name')->limit(3);
+		$this->assertSame('ann', $query->one()->name);
+		$this->assertStringEndsWith('LIMIT 1', end($this->sql));
+		$this->assertSame(3, $query->getLimit(), 'one() works on a copy.');
+	}
+
+	public function testExists_onACompoundQueryReadsOneRowOfACopy()
+	{
+		$query = QryPlayer::query()->join('team')->orderBy('name')->limit(3)->offset(2);
+
+		$this->assertTrue($query->exists());
+		$this->assertStringStartsWith('SELECT 1 AS arc1 FROM', end($this->sql));
+		$this->assertStringNotContainsString('DISTINCT', end($this->sql));
+		$this->assertStringNotContainsString('ORDER BY', end($this->sql));
+		$this->assertStringEndsWith('LIMIT 1', end($this->sql));
+		$this->assertSame(3, $query->getLimit());
+		$this->assertSame(2, $query->getOffset());
+		$this->assertFalse(QryPlayer::query()->join('team')->where('name', 'zed')->exists());
+	}
+
+	public function testCount_onACompoundQueryCountsWithoutOrderingAndLimit()
+	{
+		$query = QryPlayer::query()->join('team')->orderBy('name')->limit(1);
+
+		$this->assertSame(3, $query->count());
+		$this->assertStringStartsWith('SELECT COUNT(*) AS arc1 FROM (SELECT 1 AS arc1 FROM', end($this->sql));
+		$this->assertStringNotContainsString('ORDER BY', end($this->sql));
+		$this->assertStringNotContainsString('LIMIT', end($this->sql));
+	}
+
+	public function testAggregate_onACompoundQueryIgnoresOrderingLimitAndDistinct()
+	{
+		$query = QryPlayer::query()->join('team')->orderBy('name')->limit(1)->offset(1);
+
+		$this->assertEquals(60, $query->sum('score'));
+		$this->assertStringStartsWith('SELECT SUM(', end($this->sql));
+		$this->assertStringNotContainsString('ORDER BY', end($this->sql));
+		$this->assertStringNotContainsString('LIMIT', end($this->sql));
+	}
+
+	// ----- lock clause per driver -----
+
+	/**
+	 * @param string $dialect the driver family of {@see QryDialectQuery}.
+	 * @param callable $run receives a locked query over the active players and runs it.
+	 * @return string the SQL of the query; SQLite may reject it.
+	 */
+	private function lockedSql(string $dialect, callable $run): string
+	{
+		$connection = new DriverNameConnection('sqlite');
+		QryRecord::useConnection($connection);
+		$query = new QryDialectQuery(QryPlayer::finder());
+		$query->dialect = $dialect;
+		try {
+			$run($query->where('active', true)->lockForUpdate());
+		} catch (TActiveRecordException $e) {
+			throw $e;
+		} catch (\Throwable) {
+			// SQLite has no lock clause.
+		}
+		return (string) end($connection->commands);
+	}
+
+	public function testLockForUpdate_clauseOfEachDriverFamily()
+	{
+		$all = fn ($query) => $query->all();
+
+		$this->assertStringEndsWith(' FOR UPDATE', $this->lockedSql('', $all));
+		$this->assertStringEndsWith(' FOR UPDATE', $this->lockedSql('oci', $all));
+		$this->assertStringEndsWith(' WITH RS USE AND KEEP UPDATE LOCKS', $this->lockedSql('ibm', $all));
+		$this->assertStringEndsWith(' WITH LOCK', $this->lockedSql('firebird', $all));
+
+		$sql = $this->lockedSql('sqlsrv', $all);
+		$this->assertStringContainsString(' FROM "qry_player" WITH (UPDLOCK, ROWLOCK) WHERE ', $sql);
+		$this->assertStringNotContainsString('FOR UPDATE', $sql);
+
+		$sql = $this->lockedSql('sqlite', $all);
+		$this->assertStringNotContainsString('FOR UPDATE', $sql);
+		$this->assertStringNotContainsString('WITH', $sql);
+		$this->assertStringNotContainsString('UPDLOCK', $this->lockedSql('', $all));
+	}
+
+	public function testLockForUpdate_clauseFollowsTheLimit()
+	{
+		$this->assertStringEndsWith(' LIMIT 2 FOR UPDATE', $this->lockedSql('', fn ($query) => $query->limit(2)->all()));
+		$this->assertStringEndsWith(' OFFSET 1 FOR UPDATE', $this->lockedSql('', fn ($query) => $query->offset(1)->all()));
+		$this->assertStringEndsWith(' LIMIT 1 FOR UPDATE', $this->lockedSql('', fn ($query) => $query->limit(5)->one()));
+		$this->assertStringEndsWith(' LIMIT 1 WITH LOCK', $this->lockedSql('firebird', fn ($query) => $query->one()));
+	}
+
+	public function testLockForUpdate_oracleTakesNoRowLimit()
+	{
+		$sql = $this->lockedSql('oci', fn ($query) => $query->one());
+		$this->assertStringNotContainsString('LIMIT', $sql);
+		$this->assertStringEndsWith(' FOR UPDATE', $sql);
+
+		foreach ([fn ($query) => $query->limit(2)->all(), fn ($query) => $query->offset(1)->all(), fn ($query) => $query->limit(2)->offset(1)->rows()] as $run) {
+			try {
+				$this->lockedSql('oci', $run);
+				$this->fail('Oracle takes no row limit with FOR UPDATE.');
+			} catch (TActiveRecordException $e) {
+				$this->assertSame('ar_query_lock_limit', $e->getErrorCode());
+			}
+		}
+		$this->assertStringEndsWith(' LIMIT 2', $this->lockedSql('sqlite', fn ($query) => $query->limit(2)->all()));
+	}
+
+	public static function provideLockDrivers(): array
+	{
+		return [
+			['sqlsrv', 'sqlsrv'], ['MSSQL', 'sqlsrv'], ['dblib', 'sqlsrv'],
+			['sqlite', 'sqlite'], ['IBM', 'ibm'], ['firebird', 'firebird'], ['OCI', 'oci'],
+			['mysql', ''], ['pgsql', ''],
+		];
+	}
+
+	/**
+	 * @dataProvider provideLockDrivers
+	 */
+	public function testLockForUpdate_driverFamilyOfTheConnection(string $driver, string $family)
+	{
+		QryDriverRecord::$driverConnection = new DriverNameConnection($driver);
+		try {
+			$query = new TActiveRecordQuery(new QryDriverRecord());
+			$method = new \ReflectionMethod($query, 'getLockDialect');
+			$this->assertSame($family, $method->invoke($query));
+		} finally {
+			QryDriverRecord::$driverConnection = null;
+		}
+	}
+
+	// ----- sizes -----
+
+	public function testInsert_rowsPerStatement()
+	{
+		$rows = [];
+		for ($i = 0; $i < 1000; $i++) {
+			$rows[] = ['name' => 'n' . $i];
+		}
+		$before = count($this->sql);
+		$this->assertSame(1000, QryTeam::query()->insert($rows));
+		$this->assertCount($before + 2, $this->sql, 'One column allows 500 rows per statement.');
+
+		$before = count($this->sql);
+		$this->assertSame(501, QryTeam::query()->insert(array_slice($rows, 0, 501)));
+		$this->assertCount($before + 2, $this->sql);
+
+		$rows = [];
+		for ($i = 0; $i < 900; $i++) {
+			$rows[] = ['name' => 'm' . $i, 'founded' => $i];
+		}
+		$before = count($this->sql);
+		$this->assertSame(900, QryTeam::query()->insert($rows));
+		$this->assertCount($before + 2, $this->sql, 'Two columns allow 450 rows per statement.');
+	}
+
+	public function testEach_countsTheKeysFromZeroAndReadsGroupsOfOneHundred()
+	{
+		$this->assertSame([0, 1, 2, 3], array_keys(iterator_to_array(QryPlayer::query()->each(3))));
+
+		$rows = [];
+		for ($i = 0; $i < 197; $i++) {
+			$rows[] = ['name' => 'n' . $i];
+		}
+		QryTeam::query()->insert($rows);
+		$before = count($this->sql);
+		$this->assertCount(200, iterator_to_array(QryTeam::query()->each()));
+		$this->assertCount($before + 3, $this->sql, 'Two full groups of 100 and an empty one.');
+	}
+
+	public function testChunk_leavesTheQueryAsItWasAndOrdersByTheKey()
+	{
+		$query = QryPlayer::query()->orderBy('active');
+		$groups = iterator_to_array($query->chunk(3));
+
+		$this->assertSame([['ben', 'ann', 'cat'], ['dan?']], array_map($this->names(...), $groups));
+		$this->assertStringContainsString('ORDER BY "active" ASC, "id" ASC', $this->sql[count($this->sql) - 2]);
+		$this->assertStringNotContainsString('OFFSET', $this->sql[count($this->sql) - 2]);
+		$this->assertStringContainsString('OFFSET 3', end($this->sql));
+		$this->assertSame(['active' => 'asc'], $query->getOrdersBy());
+		$this->assertNull($query->getLimit());
+		$this->assertNull($query->getOffset());
+
+		$query = QryPlayer::query()->orderBy('id', 'desc');
+		$this->assertSame([['dan?', 'cat'], ['ben', 'ann']], array_map($this->names(...), iterator_to_array($query->chunk(2))));
+		$this->assertStringNotContainsString('"id" DESC, "id"', $this->sql[count($this->sql) - 2], 'A key that is ordered is not added again.');
 	}
 }

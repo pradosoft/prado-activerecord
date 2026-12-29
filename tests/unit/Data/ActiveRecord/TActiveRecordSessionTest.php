@@ -358,4 +358,68 @@ class TActiveRecordSessionTest extends TestCase
 		$manager->setSession(null);
 		$this->assertNotSame($ann, SsPlayer::finder()->findByPk(1));
 	}
+
+	public function testSession_keyNamesTheClassAndTheKeyValues()
+	{
+		TActiveRecord::session(function (TActiveRecordSession $session) {
+			$team = SsTeam::finder()->findByPk(1);
+			$player = SsPlayer::finder()->findByPk(1);
+
+			$this->assertNotSame($team, $player);
+			$this->assertSame($team, $session->get(SsTeam::finder(), 1));
+			$this->assertSame($player, $session->get(SsPlayer::finder(), '1'));
+			$this->assertSame($player, $session->get(SsPlayer::finder(), ['id' => 1]));
+			$this->assertNull($session->get(SsPlayer::finder(), 3));
+			$this->assertNull($session->get(SsPlayer::finder(), [1, 1]));
+			$this->assertSame(2, $session->getCount());
+		});
+	}
+
+	/**
+	 * Keeps records under distinct keys through the session's own method, without a database.
+	 * @param int $live the number of records the test holds on to.
+	 * @param int $total the number of records kept, the held ones first.
+	 * @return int the number of references the session holds afterwards.
+	 */
+	private function referencesAfter(int $live, int $total): int
+	{
+		$session = new TActiveRecordSession();
+		$keep = new \ReflectionMethod($session, 'keep');
+		$held = [];
+		for ($i = 1; $i <= $total; $i++) {
+			$record = new SsLog();
+			if ($i <= $live) {
+				$held[] = $record;
+			}
+			$keep->invoke($session, $record, 'key' . $i);
+			unset($record);
+		}
+		$this->assertSame($live, $session->getCount());
+		return count(\Prado\Test\Unit\PradoUnit::getProp($session, '_records'));
+	}
+
+	public function testSession_dropsTheReferencesOfFreedRecordsOnceTheyOutnumberTheLiveOnes()
+	{
+		$this->assertSame(10, $this->referencesAfter(0, 10), 'Fewer than 1024 references are kept as they are.');
+	}
+
+	public function testSession_dropsFreedReferencesAtTheThousandTwentyFifthRecord()
+	{
+		$this->assertSame(1024, $this->referencesAfter(0, 1024));
+	}
+
+	public function testSession_keepsOnlyTheNewReferenceAfterTheDrop()
+	{
+		$this->assertSame(1, $this->referencesAfter(0, 1025));
+	}
+
+	public function testSession_dropKeepsTheLiveRecords()
+	{
+		$this->assertSame(401, $this->referencesAfter(400, 1025));
+	}
+
+	public function testSession_noDropWhileTheLiveRecordsAreMoreThanHalf()
+	{
+		$this->assertSame(1025, $this->referencesAfter(600, 1025));
+	}
 }
