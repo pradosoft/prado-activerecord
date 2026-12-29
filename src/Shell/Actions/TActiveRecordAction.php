@@ -16,6 +16,7 @@ use Prado\Data\TDbDriver;
 use Prado\Exceptions\TDbException;
 use Prado\Prado;
 use Prado\Shell\TShellAction;
+use Prado\TPropertyValue;
 
 /**
  * TActiveRecordAction class.
@@ -33,11 +34,11 @@ class TActiveRecordAction extends TShellAction
 	protected $action = 'activerecord';
 	protected $methods = ['generate', 'generate-all'];
 	protected $parameters = [['table', 'output'], ['output']];
-	protected $optional = [['soap', 'overwrite'], ['soap', 'overwrite', 'prefix', 'suffix']];
+	protected $optional = [['soap', 'overwrite', '--attributes', '--namespace=<ns>'], ['soap', 'overwrite', 'prefix', 'suffix', '--attributes', '--namespace=<ns>']];
 	protected $description = [
 		'Provides Active Record skeleton generation.',
-		'Generate Active Record skeleton for <table> to <output>. May also generate [soap] properties.',
-		"Generate Active Record skeleton for all Tables to <output>. May also generate [soap] properties.\nGenerated Classes are named like the Table with optional [Prefix] and/or [Suffix]. [Overwrite] is used to overwrite existing Files.",
+		'Generate Active Record skeleton for <table> to <output>. May also generate [soap] properties. [--attributes] writes typed properties and mapping attributes, in [--namespace].',
+		"Generate Active Record skeleton for all Tables to <output>. May also generate [soap] properties.\nGenerated Classes are named like the Table with optional [Prefix] and/or [Suffix]. [Overwrite] is used to overwrite existing Files. [--attributes] writes typed properties, mapping attributes, and the relations of the foreign keys, in [--namespace].",
 	];
 	private $_soap = false;
 	private $_overwrite = false;
@@ -46,6 +47,70 @@ class TActiveRecordAction extends TShellAction
 	private $_overwriteall = false;
 	private $_prefix = '';
 	private $_postfix = '';
+
+	/** @var bool whether the classes are written with typed properties and attributes. */
+	private bool $_attributes = false;
+
+	/** @var string the namespace of the classes written with attributes. */
+	private string $_namespace = '';
+
+	/** @var array<string, array<int, array{0: string, 1: string, 2: string, 3: string[]}>> lower case table name => its relations as attribute class, related class, key, and property names in order of preference. */
+	private array $_tableRelations = [];
+
+	/**
+	 * @return bool whether a class is written with typed properties and mapping attributes.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getAttributes(): bool
+	{
+		return $this->_attributes;
+	}
+
+	/**
+	 * @param bool|string $value the `--attributes` option; the bare option is true.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setAttributes($value): void
+	{
+		$this->_attributes = TPropertyValue::ensureBoolean($value === '' ? true : $value);
+	}
+
+	/**
+	 * @return string the namespace of a class written with attributes; empty for the global namespace.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getNamespace(): string
+	{
+		return $this->_namespace;
+	}
+
+	/**
+	 * @param string $value the `--namespace` option, such as `App\Records`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setNamespace($value): void
+	{
+		$this->_namespace = trim((string) $value, " \\");
+	}
+
+	/**
+	 * @param string $methodID the method being run.
+	 * @return string[] the options of both methods: `attributes` and `namespace`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function options($methodID): array
+	{
+		return ['attributes', 'namespace'];
+	}
+
+	/**
+	 * @return array<string, string> `a` for `attributes` and `n` for `namespace`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function optionAliases(): array
+	{
+		return ['a' => 'attributes', 'n' => 'namespace'];
+	}
 
 
 
@@ -114,8 +179,9 @@ class TActiveRecordAction extends TShellAction
 			while ($dataReader->read() !== false) {
 				$tables[] = $table;
 			}
+			$this->_tableRelations = $this->getAttributes() ? $this->findTableRelations($con, $tables) : [];
 			foreach ($tables as $key => $table) {
-				$classname = preg_replace('/[^A-Za-z0-9_\x80-\xff]/', '_', $this->_prefix . ucfirst($table) . $this->_postfix);
+				$classname = $this->getTableClassName((string) $table);
 				$output = $args[1] . "." . $classname;
 				if ($config !== false) {
 					$this->actionGenerate([
@@ -127,9 +193,71 @@ class TActiveRecordAction extends TShellAction
 					]);
 				}
 			}
+			$this->_tableRelations = [];
 			$con->setActive($wasActive);
 		}
 		return true;
+	}
+
+	/**
+	 * @param string $table a table name.
+	 * @return string the class name `generate-all` gives the table: prefix, the table name
+	 *   with an upper case first letter, and suffix, with `_` for every other character.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getTableClassName(string $table): string
+	{
+		return preg_replace('/[^A-Za-z0-9_\x80-\xff]/', '_', $this->_prefix . ucfirst($table) . $this->_postfix);
+	}
+
+	/**
+	 * Reads the foreign keys of the tables and returns the relations of each table.
+	 *
+	 * | Foreign key | On its table | On the table it references |
+	 * |---|---|---|
+	 * | its columns are the primary key | TBelongsTo | THasOne |
+	 * | any other | TBelongsTo | THasMany |
+	 *
+	 * A foreign key to a table outside the list gives no relation.
+	 * @param \Prado\Data\TDbConnection $connection the connection.
+	 * @param string[] $tables the tables that get a class.
+	 * @return array lower case table name => relations, each an array of the attribute
+	 *   class, the related class, the key, and property names in order of preference.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function findTableRelations($connection, array $tables): array
+	{
+		$classes = [];
+		foreach ($tables as $table) {
+			$classes[strtolower((string) $table)] = $this->getTableClassName((string) $table);
+		}
+		$gateway = TActiveRecordManager::getInstance()->getRecordGateway();
+		$relations = [];
+		foreach ($tables as $table) {
+			try {
+				$info = $gateway->getTableInfo($connection, $table);
+			} catch (TDbException $e) {
+				continue;
+			}
+			$source = strtolower((string) $table);
+			$primary = array_map('strtolower', array_map('strval', $info->getPrimaryKeys()));
+			sort($primary);
+			foreach ($info->getForeignKeys() as $key) {
+				$target = strtolower((string) ($key['table'] ?? ''));
+				if (!isset($classes[$target]) || empty($key['keys']) || !is_array($key['keys'])) {
+					continue;
+				}
+				$columns = array_map('strval', array_keys($key['keys']));
+				$list = implode(', ', $columns);
+				$suffix = implode('_', $columns);
+				$owner = count($columns) === 1 ? preg_replace('/(?<=.)(_id|Id|_ID)$/', '', $columns[0]) : $target;
+				$relations[$source][] = ['TBelongsTo', $classes[$target], $list, [$owner, $target, $target . '_' . $suffix]];
+				$lower = array_map('strtolower', $columns);
+				sort($lower);
+				$relations[$target][] = [$lower === $primary ? 'THasOne' : 'THasMany', $classes[$source], $list, [$source, $source . '_' . $suffix]];
+			}
+		}
+		return $relations;
 	}
 
 	/**
@@ -248,12 +376,16 @@ class TActiveRecordAction extends TShellAction
 			} else {
 				$properties = [];
 				$mapping = [];
+				$names = [];
 				foreach ($tableInfo->getColumns() as $field => $column) {
 					$name = $this->getPropertyName((string) $field, array_values($mapping));
 					if ($name !== (string) $field) {
 						$mapping[(string) $field] = $name;
 					}
-					$properties[] = $this->generateProperty($name, $column);
+					$names[] = $name;
+					$properties[] = $this->getAttributes()
+						? $this->generateTypedProperty($name, $column, (string) $field)
+						: $this->generateProperty($name, $column);
 				}
 			}
 
@@ -262,7 +394,23 @@ class TActiveRecordAction extends TShellAction
 				$this->_outWriter->writeError('"' . $classname . '" is not a valid class name.');
 				return false;
 			}
-			$class = $this->generateClass($properties, $tablename, $classname, $mapping);
+			if ($this->getAttributes()) {
+				$namespace = $this->getNamespace();
+				if ($namespace !== '' && count(array_filter(explode('\\', $namespace), fn ($part) => !$this->isIdentifier($part))) > 0) {
+					$this->_outWriter->writeError('"' . $namespace . '" is not a valid namespace.');
+					return false;
+				}
+				$uses = count($mapping) > 0 ? ['TRecordColumn'] : [];
+				foreach ($this->_tableRelations[strtolower((string) $tablename)] ?? [] as [$attribute, $related, $key, $candidates]) {
+					$name = $this->getRelationPropertyName($candidates, $names);
+					$names[] = $name;
+					$uses[] = $attribute;
+					$properties[] = $this->generateRelationProperty($attribute, $related, $key, $name);
+				}
+				$class = $this->generateAttributedClass($properties, $tablename, $classname, $namespace, $uses);
+			} else {
+				$class = $this->generateClass($properties, $tablename, $classname, $mapping);
+			}
 			$this->_outWriter->writeLine("  Writing class $classname to file $output");
 			if (file_put_contents($output, $class) === false) {
 				$this->_outWriter->writeError('Unable to write file ' . $output . '.');
@@ -315,6 +463,101 @@ class TActiveRecordAction extends TShellAction
 			$name = $base . '_' . $i;
 		}
 		return $name;
+	}
+
+	/**
+	 * @param string[] $candidates property names in order of preference.
+	 * @param string[] $taken the property names of the class so far.
+	 * @return string the first candidate that is free, or the last one with a number.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getRelationPropertyName(array $candidates, array $taken): string
+	{
+		$name = '';
+		foreach ($candidates as $candidate) {
+			$name = $this->getPropertyName((string) $candidate);
+			if (!in_array($name, $taken, true)) {
+				return $name;
+			}
+		}
+		$base = $name;
+		for ($i = 2; in_array($name, $taken, true); $i++) {
+			$name = $base . '_' . $i;
+		}
+		return $name;
+	}
+
+	/**
+	 * @param string $name the property name.
+	 * @param \Prado\Data\Common\TDbTableColumn $column the column.
+	 * @param string $field the column name.
+	 * @return string a nullable typed property with a null default, with a TRecordColumn
+	 *   attribute when the column name is not the property name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function generateTypedProperty(string $name, $column, string $field): string
+	{
+		$phpType = (string) $column->getPHPType();
+		$type = match (strtolower($phpType)) {
+			'int', 'integer' => 'int',
+			'bool', 'boolean' => 'bool',
+			'float', 'double' => 'float',
+			default => 'string',
+		};
+		$prop = '';
+		if ($this->_soap) {
+			$prop .= "\n\t/**\n\t * @var {$phpType} \${$name}\n\t * @soapproperty\n\t */\n";
+		}
+		if ($name !== $field) {
+			$prop .= "\t#[TRecordColumn(" . var_export($field, true) . ")]\n";
+		}
+		return $prop . "\tpublic ?{$type} \${$name} = null;";
+	}
+
+	/**
+	 * @param string $attribute the relation attribute class: TBelongsTo, THasOne, or THasMany.
+	 * @param string $related the related class name.
+	 * @param string $key the foreign key column names, comma delimited.
+	 * @param string $name the property name.
+	 * @return string the relation property with its attribute. A THasMany property is an
+	 *   array; the others hold one record or null. The property has no default value,
+	 *   so the relation loads on its first read.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function generateRelationProperty(string $attribute, string $related, string $key, string $name): string
+	{
+		// A typed relation property without a default loads on its first read.
+		$declaration = $attribute === 'THasMany' ? "public array \${$name};" : "public ?{$related} \${$name};";
+		return "\n\t#[{$attribute}({$related}::class, " . var_export($key, true) . ")]\n\t{$declaration}";
+	}
+
+	/**
+	 * @param string[] $properties the property declarations.
+	 * @param string $tablename the table name.
+	 * @param string $class the class name.
+	 * @param string $namespace the namespace; empty for the global namespace.
+	 * @param string[] $uses the attribute classes the properties name.
+	 * @return string the file of a class that declares its table with TRecordTable.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function generateAttributedClass(array $properties, $tablename, string $class, string $namespace = '', array $uses = []): string
+	{
+		$uses[] = 'TRecordTable';
+		$uses = array_unique($uses);
+		sort($uses);
+		$imports = '';
+		foreach ($uses as $use) {
+			$imports .= "use Prado\\Data\\ActiveRecord\\Attributes\\{$use};\n";
+		}
+		$imports .= "use Prado\\Data\\ActiveRecord\\TActiveRecord;\n";
+		$date = date('Y-m-d H:i:s');
+		return "<?php\n\n/**\n * Auto generated by prado-cli.php on {$date}.\n */\n\n"
+			. ($namespace !== '' ? "namespace {$namespace};\n\n" : '')
+			. $imports
+			. "\n#[TRecordTable(" . var_export((string) $tablename, true) . ")]\n"
+			. "class {$class} extends TActiveRecord\n{\n"
+			. implode("\n", $properties)
+			. "\n}\n";
 	}
 
 	protected function generateProperty($field, $column)
