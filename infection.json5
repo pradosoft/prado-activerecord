@@ -11,7 +11,7 @@
 	"timeout": 30,
 	// The run fails below this share of killed mutants. Raise it as tests are added;
 	// the summary of the last run in CI gives the current score.
-	"minMsi": 85,
+	"minMsi": 88,
 	"logs": {
 		"text": "build/infection/infection.log",
 		"summary": "build/infection/summary.log",

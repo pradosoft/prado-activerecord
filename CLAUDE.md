@@ -41,7 +41,7 @@ vendor/bin/phpunit --testsuite unit --filter <File, ClassName, or methodName>
 
 ### Mutation Testing
 
-`composer mutation` runs [Infection](https://infection.github.io) over `src/` with the `unit` and `db-sqlite` suites (`infection.json5`). Infection is not a Composer dependency: install its phar or a global copy, with Xdebug or pcov for coverage. `.github/workflows/mutation.yml` runs it weekly and on request once the workflow is on the default branch, and on a push whose commit message holds `[mutation]`. Logs go to `build/infection/`. The run fails when fewer than `minMsi` percent of the mutants are killed (85). The two visibility mutators are off, because a method made private changes no result a test can read. An escaped mutant is listed in `build/infection/infection.log` with its file, line, and diff; write the test that tells the two versions apart, or leave it when both versions behave the same.
+`composer mutation` runs [Infection](https://infection.github.io) over `src/` with the `unit` and `db-sqlite` suites (`infection.json5`). Infection is not a Composer dependency: install its phar or a global copy, with Xdebug or pcov for coverage. `.github/workflows/mutation.yml` runs it weekly and on request once the workflow is on the default branch, and on a push whose commit message holds `[mutation]`. Logs go to `build/infection/`. The run fails when fewer than `minMsi` percent of the mutants are killed (88). The two visibility mutators are off, because a method made private changes no result a test can read. An escaped mutant is listed in `build/infection/infection.log` with its file, line, and diff; write the test that tells the two versions apart, or leave it when both versions behave the same.
 
 ### Full Check (required before git commit)
 
