@@ -124,6 +124,17 @@ CREATE TABLE stamp_notes (
 );
 GO
 
+DROP TABLE IF EXISTS stamp_events;
+CREATE TABLE stamp_events (
+  event_id INT NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at DATETIME2(0) NULL,
+  updated_at DATETIME2(0) NULL,
+  deleted_at DATETIME2(0) NULL,
+  PRIMARY KEY (event_id)
+);
+GO
+
 DROP TABLE IF EXISTS cast_items;
 CREATE TABLE cast_items (
   item_id INT NOT NULL,

@@ -170,6 +170,16 @@ CREATE TABLE `stamp_notes` (
   PRIMARY KEY (`note_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+DROP TABLE IF EXISTS `stamp_events`;
+CREATE TABLE `stamp_events` (
+  `event_id` INT NOT NULL,
+  `title` VARCHAR(100) NOT NULL,
+  `created_at` DATETIME NULL,
+  `updated_at` DATETIME NULL,
+  `deleted_at` DATETIME NULL,
+  PRIMARY KEY (`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
 DROP TABLE IF EXISTS cast_items;
 CREATE TABLE cast_items (
   item_id INT NOT NULL,

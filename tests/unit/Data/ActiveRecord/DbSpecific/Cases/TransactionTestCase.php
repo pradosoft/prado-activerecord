@@ -215,4 +215,121 @@ abstract class TransactionTestCase extends ActiveRecordDbTestCase
 		$this->assertSame(2, $result);
 		$this->assertSame([962], $this->ids());
 	}
+
+	/**
+	 * Opens a second connection to the test database, with a lock wait of about one
+	 * second where the driver has a session setting for it.
+	 */
+	private function openSecondConnection(): \Prado\Data\TDbConnection
+	{
+		$first = LockArticleRecord::finder()->getDbConnection();
+		$second = new \Prado\Data\TDbConnection($first->getConnectionString(), $first->getUsername(), $first->getPassword());
+		$second->setActive(true);
+		$setting = match ($first->getDriverName()) {
+			'mysql' => 'SET SESSION innodb_lock_wait_timeout = 1',
+			'pgsql' => "SET lock_timeout = '1s'",
+			'sqlsrv' => 'SET LOCK_TIMEOUT 1000',
+			'ibm' => 'SET CURRENT LOCK TIMEOUT 1',
+			default => null,
+		};
+		if ($setting !== null) {
+			$second->createCommand($setting)->execute();
+		}
+		return $second;
+	}
+
+	/**
+	 * Writes or locks row 961 on the second connection. Oracle has no lock wait
+	 * setting for an UPDATE, so it locks the row with FOR UPDATE WAIT.
+	 */
+	private function touchRowOnSecondConnection(\Prado\Data\TDbConnection $second): void
+	{
+		if ($second->getDriverName() === 'oci') {
+			$second->createCommand('SELECT article_id FROM lock_articles WHERE article_id = 961 FOR UPDATE WAIT 1')->queryScalar();
+			return;
+		}
+		$second->createCommand("UPDATE lock_articles SET title = 'second' WHERE article_id = 961")->execute();
+	}
+
+	public function test_lock_for_update_makes_a_second_connection_wait()
+	{
+		$this->requireFeature('row_lock_timeout', 'The driver has no row lock with a wait limit that a second connection can observe.');
+		$this->insert(961);
+		$first = LockArticleRecord::finder()->getDbConnection();
+		$gateway = LockArticleRecord::finder()->getRecordGateway();
+		$second = $this->openSecondConnection();
+		try {
+			// A read without the lock leaves the row free.
+			$transaction = $first->beginTransaction();
+			$this->assertSame(961, LockArticleRecord::query()->where('id', 961)->one()->id);
+			$gateway->transaction($second, fn () => $this->touchRowOnSecondConnection($second));
+			$transaction->commit();
+
+			// A locked read holds the row until the transaction ends.
+			$transaction = $first->beginTransaction();
+			$this->assertSame(961, LockArticleRecord::query()->where('id', 961)->lockForUpdate()->one()->id);
+			$started = microtime(true);
+			try {
+				$gateway->transaction($second, fn () => $this->touchRowOnSecondConnection($second));
+				$this->fail('The second connection wrote a row the first one holds with lockForUpdate().');
+			} catch (\PHPUnit\Framework\AssertionFailedError $e) {
+				throw $e;
+			} catch (\Throwable $e) {
+				$this->assertNull($second->getCurrentTransaction(), 'The failed transaction is rolled back.');
+			}
+			$this->assertGreaterThan(0.5, microtime(true) - $started, 'The second connection waited for the lock.');
+
+			// The lock ends with the transaction.
+			$transaction->commit();
+			$gateway->transaction($second, fn () => $this->touchRowOnSecondConnection($second));
+			$this->assertNull($second->getCurrentTransaction());
+		} finally {
+			$second->getCurrentTransaction()?->rollback();
+			$second->setActive(false);
+		}
+	}
+
+	public function test_retry_runs_again_after_a_real_lock_timeout()
+	{
+		$this->requireFeature('row_lock_timeout', 'The driver has no row lock with a wait limit that a second connection can observe.');
+		$this->insert(961);
+		$first = LockArticleRecord::finder()->getDbConnection();
+		$gateway = LockArticleRecord::finder()->getRecordGateway();
+		// The lock timeout of these drivers is an error the gateway retries.
+		$retried = in_array($first->getDriverName(), ['mysql', 'ibm'], true);
+		$second = $this->openSecondConnection();
+		$transaction = $first->beginTransaction();
+		try {
+			$this->assertSame(961, LockArticleRecord::query()->where('id', 961)->lockForUpdate()->one()->id);
+			$attempts = 0;
+			$error = null;
+			try {
+				$gateway->transaction($second, function () use (&$attempts, $transaction, $second) {
+					$attempts++;
+					if ($attempts === 2) {
+						// The first connection lets go before the second attempt.
+						$transaction->commit();
+					}
+					$this->touchRowOnSecondConnection($second);
+				}, 1);
+			} catch (\Throwable $e) {
+				$error = $e;
+			}
+			if ($retried) {
+				$this->assertNull($error, 'The second attempt succeeds: ' . ($error?->getMessage() ?? ''));
+				$this->assertSame(2, $attempts);
+				$this->assertSame('second', LockArticleRecord::finder()->findByPk(961)->title);
+			} else {
+				$this->assertNotNull($error, 'The lock timeout of this driver is not an error the gateway retries.');
+				$this->assertSame(1, $attempts);
+			}
+			$this->assertNull($second->getCurrentTransaction());
+		} finally {
+			if ($transaction->getActive()) {
+				$transaction->rollback();
+			}
+			$second->getCurrentTransaction()?->rollback();
+			$second->setActive(false);
+		}
+	}
 }

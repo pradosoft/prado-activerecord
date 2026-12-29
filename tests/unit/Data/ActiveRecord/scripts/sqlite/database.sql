@@ -94,6 +94,15 @@ CREATE TABLE stamp_notes (
   PRIMARY KEY (note_id)
 );
 
+CREATE TABLE stamp_events (
+  event_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  deleted_at TIMESTAMP,
+  PRIMARY KEY (event_id)
+);
+
 CREATE TABLE cast_items (
   item_id INTEGER NOT NULL,
   item_name VARCHAR(50) NOT NULL,

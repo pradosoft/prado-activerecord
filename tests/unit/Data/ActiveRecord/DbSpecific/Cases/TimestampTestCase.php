@@ -3,13 +3,18 @@
 namespace Prado\Test\Unit\Data\ActiveRecord\DbSpecific\Cases;
 
 use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
+use DateTime;
+use DateTimeImmutable;
+use Prado\Test\Unit\Data\ActiveRecord\Records\StampEventRecord;
 use Prado\Test\Unit\Data\ActiveRecord\Records\StampNoteRecord;
 
 /**
  * Covers TRecordCreatedAt, TRecordUpdatedAt, and TRecordDeletedAt on a server: the
  * times a save writes, the soft delete of a record, of keys, and of a query, the rows
  * the finders and queries read, restore, and forceDelete. Each test writes the
- * stamp_notes rows 981 to 984 and removes them.
+ * stamp_notes rows 981 to 984 and removes them. The stamp_notes columns hold Unix
+ * times; the stamp_events rows 991 to 993 repeat the writes over the server's date
+ * and time column type.
  */
 abstract class TimestampTestCase extends ActiveRecordDbTestCase
 {
@@ -17,12 +22,12 @@ abstract class TimestampTestCase extends ActiveRecordDbTestCase
 
 	protected function getTestTables(): array
 	{
-		return ['stamp_notes'];
+		return ['stamp_notes', 'stamp_events'];
 	}
 
 	protected function getRecordClasses(): array
 	{
-		return [StampNoteRecord::class];
+		return [StampNoteRecord::class, StampEventRecord::class];
 	}
 
 	protected function setUp(): void
@@ -44,6 +49,20 @@ abstract class TimestampTestCase extends ActiveRecordDbTestCase
 	private function removeNotes(): void
 	{
 		StampNoteRecord::query()->whereIn('id', self::IDS)->withDeleted()->forceDelete();
+		StampEventRecord::query()->whereIn('id', [991, 992, 993])->withDeleted()->forceDelete();
+	}
+
+	private function saveEvent(int $id, string $title, string $now): StampEventRecord
+	{
+		StampEventRecord::$now = $now;
+		$event = new StampEventRecord(['id' => $id, 'title' => $title]);
+		$this->assertTrue($event->save());
+		return $event;
+	}
+
+	private function findEvent(int $id): ?StampEventRecord
+	{
+		return StampEventRecord::query()->where('id', $id)->withDeleted()->one();
 	}
 
 	/** @return int[] the ids a query reads, in order. */
@@ -153,5 +172,89 @@ abstract class TimestampTestCase extends ActiveRecordDbTestCase
 		$this->assertSame('three', $three->title, 'update() leaves a deleted row.');
 		$this->assertSame(1, StampNoteRecord::query()->where('id', 981)->update(['title' => 'kept', 'updated' => 5]));
 		$this->assertSame(5, StampNoteRecord::finder()->findByPk(981)->updated);
+	}
+
+	public function test_date_columns_hold_the_created_and_updated_times()
+	{
+		$this->saveEvent(991, 'one', '2024-03-01 10:00:00');
+		$event = $this->findEvent(991);
+		$this->assertInstanceOf(DateTimeImmutable::class, $event->created);
+		$this->assertInstanceOf(DateTime::class, $event->updated);
+		$this->assertSame('2024-03-01 10:00:00', $event->created->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-03-01 10:00:00', $event->updated->format('Y-m-d H:i:s'));
+		$this->assertNull($event->deleted);
+		$this->assertFalse($event->getIsModified());
+
+		StampEventRecord::$now = '2024-03-02 11:30:15';
+		$this->assertTrue($event->save());
+		$this->assertSame('2024-03-01 10:00:00', $this->findEvent(991)->updated->format('Y-m-d H:i:s'), 'An unmodified record keeps its time.');
+		$event->title = 'changed';
+		$this->assertTrue($event->save());
+		$read = $this->findEvent(991);
+		$this->assertSame('2024-03-01 10:00:00', $read->created->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-03-02 11:30:15', $read->updated->format('Y-m-d H:i:s'));
+
+		$read->title = 'again';
+		$read->updated = new DateTime('2020-02-02 02:02:02');
+		$this->assertTrue($read->save());
+		$this->assertSame('2020-02-02 02:02:02', $this->findEvent(991)->updated->format('Y-m-d H:i:s'), 'An assigned time is kept.');
+	}
+
+	public function test_date_columns_soft_delete_restore_and_purge()
+	{
+		$this->saveEvent(991, 'one', '2024-03-01 10:00:00');
+		$this->saveEvent(992, 'two', '2024-03-01 10:00:00');
+		$this->saveEvent(993, 'three', '2024-03-01 10:00:00');
+		$ids = fn ($query) => array_map(fn ($e) => $e->id, $query->whereIn('id', [991, 992, 993])->orderBy('id')->all());
+
+		StampEventRecord::$now = '2024-04-01 00:00:00';
+		$this->assertTrue($this->findEvent(991)->delete());
+		StampEventRecord::$now = '2024-06-01 12:00:00';
+		$this->assertEquals(1, StampEventRecord::finder()->deleteByPk(992));
+		$this->assertSame([993], $ids(StampEventRecord::query()));
+		$this->assertSame([991, 992], $ids(StampEventRecord::query()->onlyDeleted()));
+		$this->assertSame('2024-04-01 00:00:00', $this->findEvent(991)->deleted->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-06-01 12:00:00', $this->findEvent(992)->deleted->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-03-01 10:00:00', $this->findEvent(991)->updated->format('Y-m-d H:i:s'), 'A soft delete is not an update.');
+
+		$this->assertSame([991], $ids(StampEventRecord::query()->onlyDeleted()->where('deleted', '<', new DateTimeImmutable('2024-05-01 00:00:00'))));
+		StampEventRecord::$now = '2024-07-01 08:00:00';
+		$this->assertSame(1, StampEventRecord::query()->where('id', 993)->delete());
+		$this->assertSame('2024-07-01 08:00:00', $this->findEvent(993)->deleted->format('Y-m-d H:i:s'));
+
+		StampEventRecord::$now = '2024-08-01 09:00:00';
+		$two = $this->findEvent(992);
+		$this->assertTrue($two->getIsSoftDeleted());
+		$this->assertTrue($two->restore());
+		$read = StampEventRecord::finder()->findByPk(992);
+		$this->assertNull($read->deleted);
+		$this->assertSame('2024-08-01 09:00:00', $read->updated->format('Y-m-d H:i:s'));
+
+		$purged = StampEventRecord::query()->whereIn('id', [991, 992, 993])->onlyDeleted()
+			->where('deleted', '<', new DateTimeImmutable('2024-05-01 00:00:00'))->forceDelete();
+		$this->assertSame(1, $purged);
+		$this->assertSame([992, 993], $ids(StampEventRecord::query()->withDeleted()));
+	}
+
+	public function test_date_columns_set_based_writes_add_the_times()
+	{
+		StampEventRecord::$now = '2024-09-01 07:00:00';
+		$this->assertSame(2, StampEventRecord::query()->insert([
+			['id' => 991, 'title' => 'one'],
+			['id' => 992, 'title' => 'two'],
+		]));
+		$one = $this->findEvent(991);
+		$this->assertSame('2024-09-01 07:00:00', $one->created->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-09-01 07:00:00', $one->updated->format('Y-m-d H:i:s'));
+
+		$this->assertSame(1, StampEventRecord::query()->insert([
+			['id' => 993, 'title' => 'three', 'created' => new DateTimeImmutable('2019-01-01 01:01:01')],
+		]));
+		$this->assertSame('2019-01-01 01:01:01', $this->findEvent(993)->created->format('Y-m-d H:i:s'));
+
+		StampEventRecord::$now = '2024-09-02 08:00:00';
+		$this->assertSame(2, StampEventRecord::query()->whereIn('id', [991, 992])->update(['title' => 'bulk']));
+		$this->assertSame('2024-09-02 08:00:00', $this->findEvent(992)->updated->format('Y-m-d H:i:s'));
+		$this->assertSame('2024-09-01 07:00:00', $this->findEvent(993)->updated->format('Y-m-d H:i:s'));
 	}
 }

@@ -110,6 +110,16 @@ CREATE TABLE stamp_notes (
   PRIMARY KEY (note_id)
 );
 
+DROP TABLE stamp_events;
+CREATE TABLE stamp_events (
+  event_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  deleted_at TIMESTAMP,
+  PRIMARY KEY (event_id)
+);
+
 DROP TABLE cast_items;
 CREATE TABLE cast_items (
   item_id INTEGER NOT NULL,

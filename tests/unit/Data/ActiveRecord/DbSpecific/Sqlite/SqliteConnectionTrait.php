@@ -17,4 +17,9 @@ trait SqliteConnectionTrait
 	{
 		return SqliteTestDatabase::path();
 	}
+
+	protected function getUnsupportedFeatures(): array
+	{
+		return ['row_lock_timeout'];
+	}
 }

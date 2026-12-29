@@ -110,6 +110,16 @@ CREATE TABLE stamp_notes (
   PRIMARY KEY (note_id)
 );
 
+DROP TABLE IF EXISTS stamp_events CASCADE;
+CREATE TABLE stamp_events (
+  event_id INTEGER NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP(0),
+  updated_at TIMESTAMP(0),
+  deleted_at TIMESTAMP(0),
+  PRIMARY KEY (event_id)
+);
+
 DROP TABLE IF EXISTS cast_items CASCADE;
 CREATE TABLE cast_items (
   item_id INTEGER NOT NULL,

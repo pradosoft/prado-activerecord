@@ -113,6 +113,16 @@ CREATE TABLE stamp_notes (
   CONSTRAINT pk_stamp_notes PRIMARY KEY (note_id)
 );
 
+DROP TABLE IF EXISTS stamp_events;
+CREATE TABLE stamp_events (
+  event_id NUMBER(10) NOT NULL,
+  title VARCHAR2(100) NOT NULL,
+  created_at TIMESTAMP(0),
+  updated_at TIMESTAMP(0),
+  deleted_at TIMESTAMP(0),
+  CONSTRAINT pk_stamp_events PRIMARY KEY (event_id)
+);
+
 DROP TABLE IF EXISTS cast_items;
 CREATE TABLE cast_items (
   item_id NUMBER(10) NOT NULL,
