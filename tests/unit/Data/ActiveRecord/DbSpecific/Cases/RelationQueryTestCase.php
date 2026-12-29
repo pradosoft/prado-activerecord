@@ -444,4 +444,38 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$rows = RelPlayerRecord::query()->join('team')->select('player_name', 'team.team_name')->orderBy('player_id')->limit(2)->rows();
 		$this->assertSame([['player_name' => 'ann', 'team.team_name' => 'reds'], ['player_name' => 'ben', 'team.team_name' => 'reds']], $rows);
 	}
+
+	public function test_session_gives_one_object_per_row()
+	{
+		\Prado\Data\ActiveRecord\TActiveRecord::session(function ($session) {
+			$players = RelPlayerRecord::query()->orderBy('player_id')->with('team', 'skills')->all();
+			$reds = RelTeamRecord::finder()->findByPk(1);
+
+			$this->assertSame($reds, $players[0]->team);
+			$this->assertSame($players[0]->team, $players[1]->team);
+			$this->assertSame($players[0], RelPlayerRecord::finder()->findByPk(1));
+			$this->assertSame($players[0], RelPlayerRecord::query()->where('player_name', 'ann')->one());
+			$this->assertSame($players[0], $this->byName($reds->players, 'player_name')['ann']);
+			$this->assertSame($session->get(RelPlayerRecord::finder(), 2), $players[1]);
+
+			$shoot = $this->byName($players[0]->skills, 'skill_name')['shoot'];
+			$this->assertSame($shoot, $this->byName($players[2]->skills, 'skill_name')['shoot']);
+			$this->assertSame($shoot, RelSkillRecord::query()->where('skill_name', 'shoot')->one());
+
+			RelPlayerRecord::query()->where('player_id', 1)->update(['score' => 77]);
+			RelPlayerRecord::finder()->findByPk(1);
+			$this->assertSame(77, $players[0]->score, 'An unmodified record takes the values of a new read.');
+		});
+		$this->assertNull(\Prado\Data\ActiveRecord\TActiveRecordManager::getInstance()->getSession());
+	}
+
+	/** @return array<string, object> the records by the value of a property. */
+	private function byName(array $records, string $property): array
+	{
+		$named = [];
+		foreach ($records as $record) {
+			$named[$record->$property] = $record;
+		}
+		return $named;
+	}
 }

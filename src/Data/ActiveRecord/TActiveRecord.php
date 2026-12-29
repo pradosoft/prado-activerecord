@@ -1155,6 +1155,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$this->onDelete($param);
 			if ($param->getIsValid() && $gateway->delete($this)) {
 				$this->_recordState = self::STATE_DELETED;
+				self::getRecordManager()->getSession()?->remove($this);
 				$this->onDeleted(new \Prado\TEventParameter());
 				return true;
 			}
@@ -1439,9 +1440,70 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			$record->setDbConnection($this->getDbConnection());
 			$record->acceptRecordChanges();
 			$this->getRecordGateway()->updateRecordKeys($record);
-			$record->onLoaded(new \Prado\TEventParameter());
+			return $record->resolveSessionRecord(is_array($data) ? array_keys($data) : []);
 		}
 		return $record;
+	}
+
+	/**
+	 * Gives the record a finder built to the session of the record manager, and
+	 * raises {@see onLoaded OnLoaded} on a record the session did not know.
+	 * @param array<int, int|string> $columns the column names of the row.
+	 * @return TActiveRecord this record, or the record the session keeps for its row.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function resolveSessionRecord(array $columns): TActiveRecord
+	{
+		$record = $this;
+		if (($session = self::getRecordManager()->getSession()) !== null) {
+			$mapping = static::getRecordDefinition()->getColumnMapping();
+			$properties = [];
+			foreach ($columns as $column) {
+				$property = $mapping[strtolower((string) $column)] ?? (string) $column;
+				if (property_exists($this, $property)) {
+					$properties[] = $property;
+				}
+			}
+			$record = $session->resolve($this, $properties);
+		}
+		if ($record === $this) {
+			$this->onLoaded(new \Prado\TEventParameter());
+		}
+		return $record;
+	}
+
+	/**
+	 * Runs a function with an identity map session: inside it, a row that is read
+	 * again gives the record object that was built for it before.
+	 * ```php
+	 * TActiveRecord::session(function (TActiveRecordSession $session) {
+	 *     $user = UserRecord::finder()->findByPk(7);
+	 *     $post = PostRecord::finder()->findByPk(1);
+	 *     // $post->author === $user when the author of the post is user 7
+	 * });
+	 * ```
+	 * A call inside a session uses that session. Otherwise the call creates one and
+	 * removes it when the function ends. See {@see TActiveRecordSession} for what a
+	 * session keeps.
+	 * @param callable $work the function; it receives the session.
+	 * @return mixed the value the function returns.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public static function session(callable $work): mixed
+	{
+		$manager = self::getRecordManager();
+		if (($session = $manager->getSession()) !== null) {
+			return $work($session);
+		}
+		$session = new TActiveRecordSession();
+		$manager->setSession($session);
+		try {
+			return $work($session);
+		} finally {
+			if ($manager->getSession() === $session) {
+				$manager->setSession(null);
+			}
+		}
 	}
 
 	/**
@@ -2025,6 +2087,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	private function raiseSavedEvents(string $operation, array $modified): void
 	{
+		self::getRecordManager()->getSession()?->add($this);
 		$param = new TActiveRecordSavedEventParameter($operation, $modified);
 		if ($operation === TActiveRecordSavedEventParameter::INSERT) {
 			$this->onInserted($param);

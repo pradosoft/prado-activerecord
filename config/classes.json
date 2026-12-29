@@ -50,6 +50,7 @@
 	"TActiveRecordManager": "Prado\\Data\\ActiveRecord\\TActiveRecordManager",
 	"TActiveRecordQuery": "Prado\\Data\\ActiveRecord\\TActiveRecordQuery",
 	"TActiveRecordDeletedRows": "Prado\\Data\\ActiveRecord\\TActiveRecordDeletedRows",
+	"TActiveRecordSession": "Prado\\Data\\ActiveRecord\\TActiveRecordSession",
 	"TActiveRecordResultSet": "Prado\\Data\\ActiveRecord\\TActiveRecordResultSet",
 	"TActiveRecordSavedEventParameter": "Prado\\Data\\ActiveRecord\\TActiveRecordSavedEventParameter",
 	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction"

@@ -73,6 +73,7 @@ src/
 │   ├── TActiveRecordGateway.php      — SQL execution over TDataGatewayCommand; table info cache
 │   ├── TActiveRecordCriteria.php     — Condition, Parameters, OrdersBy, Limit, Offset
 │   ├── TActiveRecordResultSet.php    — weak list of the records one query read; batch lazy loading reads it
+│   ├── TActiveRecordSession.php      — opt-in identity map: one record object per row while it is the manager's session
 │   ├── TActiveRecordDeletedRows.php  — enum: Exclude | Include | Only, the rows of a soft-deleting class a criteria or query reads
 │   ├── TActiveRecordLazyLoading.php  — enum: Batch | Single | Log | Exception
 │   ├── TActiveRecordQuery.php        — fluent query: where forms, orderBy, limit, with(), all/one/count/aggregates/delete, toCriteria

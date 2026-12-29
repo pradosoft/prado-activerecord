@@ -64,6 +64,8 @@ class TActiveRecordManager extends \Prado\TComponent
 	 */
 	private $_lazyLoading = TActiveRecordLazyLoading::Batch;
 
+	private ?TActiveRecordSession $_session = null;
+
 	/**
 	 * @return ICache application cache.
 	 */
@@ -166,6 +168,28 @@ class TActiveRecordManager extends \Prado\TComponent
 	public function setInvalidFinderResult($value)
 	{
 		$this->_invalidFinderResult = TPropertyValue::ensureEnum($value, \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::class);
+	}
+
+	/**
+	 * @return ?TActiveRecordSession the identity map that the finders read and fill;
+	 *   null, the default, when every read builds new records.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getSession(): ?TActiveRecordSession
+	{
+		return $this->_session;
+	}
+
+	/**
+	 * Sets the identity map of the finders. A session that is set for a whole request
+	 * gives one object per row for that request; {@see TActiveRecord::session()}
+	 * sets one for the time of a function.
+	 * @param ?TActiveRecordSession $value the session, or null for none.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setSession(?TActiveRecordSession $value): void
+	{
+		$this->_session = $value;
 	}
 
 	/**
