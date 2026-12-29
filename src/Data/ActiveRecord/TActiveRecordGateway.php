@@ -129,32 +129,44 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * throws. The exception is thrown again in both cases.
 	 *
 	 * A transaction that the function ends itself is left as it is.
+	 *
+	 * With `$retries`, a transaction this call began runs again after a rollback
+	 * when the database reported a deadlock or a serialization failure
+	 * ({@see isRetryableException()}), up to that many more times. A call inside an
+	 * active transaction does not retry, because the database has ended or doomed
+	 * the outer transaction.
 	 * @param TDbConnection $connection the connection.
 	 * @param callable $work the function; it receives the connection.
+	 * @param int $retries the number of times to run the function again after a deadlock.
 	 * @return mixed the value the function returns.
 	 * @since 2.0.0 of prado-activerecord
 	 */
-	public function transaction(TDbConnection $connection, callable $work): mixed
+	public function transaction(TDbConnection $connection, callable $work, int $retries = 0): mixed
 	{
 		$connection->setActive(true);
 		if ($connection->getCurrentTransaction() === null) {
-			$transaction = $connection->beginTransaction();
-			try {
-				$result = $work($connection);
-			} catch (\Throwable $e) {
-				if ($transaction->getActive()) {
-					try {
-						$transaction->rollback();
-					} catch (\Throwable) {
-						// The exception of the function is the one to report.
+			for ($attempt = 1; ; $attempt++) {
+				$transaction = $connection->beginTransaction();
+				try {
+					$result = $work($connection);
+					if ($transaction->getActive()) {
+						$transaction->commit();
 					}
+					return $result;
+				} catch (\Throwable $e) {
+					if ($transaction->getActive()) {
+						try {
+							$transaction->rollback();
+						} catch (\Throwable) {
+							// The exception of the function is the one to report.
+						}
+					}
+					if ($attempt > $retries || !$this->isRetryableException($e)) {
+						throw $e;
+					}
+					$this->waitBeforeRetry($attempt);
 				}
-				throw $e;
 			}
-			if ($transaction->getActive()) {
-				$transaction->commit();
-			}
-			return $result;
 		}
 		$this->_savepoints ??= new \WeakMap();
 		$depth = ($this->_savepoints[$connection] ?? 0) + 1;
@@ -179,6 +191,49 @@ class TActiveRecordGateway extends \Prado\TComponent
 			$this->releaseSavepoint($connection, $name);
 		}
 		return $result;
+	}
+
+	/**
+	 * Decides whether an exception reports a deadlock, a serialization failure, or a
+	 * lock timeout, after which the same transaction can succeed when it runs again.
+	 * The framework wraps a driver error in a `TDbException` that keeps its message,
+	 * so the messages of the exception and of its previous exceptions are read.
+	 *
+	 * | Match | Reported by |
+	 * |---|---|
+	 * | `SQLSTATE[40001]` | every driver, for a serialization failure; MySQL, SQL Server, DB2, and Firebird for a deadlock |
+	 * | `SQLSTATE[40P01]` | PostgreSQL, for a deadlock |
+	 * | `ORA-00060`, `ORA-08177` | Oracle, for a deadlock and a serialization failure |
+	 * | the word `deadlock` | drivers that report it without the state |
+	 * | `Lock wait timeout` | MySQL |
+	 * | `database is locked`, `database table is locked` | SQLite |
+	 * @param \Throwable $exception the exception the function or the commit threw.
+	 * @return bool true when {@see transaction()} may run the function again.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function isRetryableException(\Throwable $exception): bool
+	{
+		for ($e = $exception; $e !== null; $e = $e->getPrevious()) {
+			if ($e instanceof \PDOException && in_array($e->errorInfo[0] ?? null, ['40001', '40P01'], true)) {
+				return true;
+			}
+			if (preg_match('/SQLSTATE\[(?:40001|40P01)\]|ORA-00060|ORA-08177|deadlock|lock wait timeout|database (?:table )?is locked/i', $e->getMessage()) === 1) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Waits before {@see transaction()} runs the function again: a random time of up
+	 * to 50 milliseconds times the attempt number, so two transactions that met in a
+	 * deadlock do not start again together.
+	 * @param int $attempt the number of the attempt that failed, from 1.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function waitBeforeRetry(int $attempt): void
+	{
+		usleep(random_int(1000, 50000) * $attempt);
 	}
 
 	/**

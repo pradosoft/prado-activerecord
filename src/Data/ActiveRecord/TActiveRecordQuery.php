@@ -114,6 +114,7 @@ class TActiveRecordQuery
 	/** @var array<string, array{sql: string, finder: TActiveRecord}> lower case relation name => its JOIN clause and the finder of the related class. */
 	private array $_joins = [];
 	private bool $_distinct = false;
+	private bool $_lock = false;
 	/** @var string[] the SQL of the GROUP BY columns. */
 	private array $_groups = [];
 	/** @var string[] the SQL of the HAVING conditions. */
@@ -380,6 +381,49 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Locks the rows that {@see all()}, {@see one()}, and {@see rows()} read until the
+	 * transaction ends, so another transaction waits before it changes or locks them.
+	 * Call it inside {@see TActiveRecord::transaction()}; a lock outside a transaction
+	 * ends with the statement.
+	 * ```php
+	 * AccountRecord::transaction(function () use ($id, $amount) {
+	 *     $account = AccountRecord::query()->where('id', $id)->lockForUpdate()->one();
+	 *     $account->balance -= $amount;
+	 *     $account->save();
+	 * });
+	 * ```
+	 *
+	 * | Driver | SQL |
+	 * |---|---|
+	 * | MySQL, PostgreSQL, Oracle | `FOR UPDATE` after the statement |
+	 * | SQL Server | `WITH (UPDLOCK, ROWLOCK)` after the table name |
+	 * | IBM DB2 | `WITH RS USE AND KEEP UPDATE LOCKS` after the statement |
+	 * | Firebird | `WITH LOCK` after the statement |
+	 * | SQLite | none; a write transaction locks the database |
+	 *
+	 * - The lock applies to the rows of the query's table. The queries of {@see with()} take no lock.
+	 * - {@see count()}, {@see exists()}, the aggregates, {@see delete()}, and {@see toCriteria()} ignore the lock.
+	 * - A join, a group, a select list, or `distinct()` with the lock throws `ar_query_lock_compound`.
+	 * - Oracle takes no row limit with `FOR UPDATE`: `limit()` or `offset()` with the lock
+	 *   throws `ar_query_lock_limit` there, and `one()` reads and locks every matching row.
+	 * @param bool $lock true to lock the rows.
+	 * @return $this
+	 */
+	public function lockForUpdate(bool $lock = true): static
+	{
+		$this->_lock = $lock;
+		return $this;
+	}
+
+	/**
+	 * @return bool true when the query locks the rows it reads ({@see lockForUpdate()}).
+	 */
+	public function getIsLockForUpdate(): bool
+	{
+		return $this->_lock;
+	}
+
+	/**
 	 * @param bool $distinct true to return each distinct row once.
 	 * @return $this
 	 */
@@ -603,8 +647,8 @@ class TActiveRecordQuery
 			throw new TActiveRecordException('ar_query_rows_only', $this->getRecordFinder()::class);
 		}
 		$finder = $this->getRecordFinder();
-		if ($this->getIsCompound()) {
-			$records = $finder->populateRecords($this->runSql($this->createSelectSql($this->getRecordSelect(), $this->_distinct, true, true)));
+		if ($this->getIsCompound() || $this->_lock) {
+			$records = $finder->populateRecords($this->runSql($this->createSelectSql($this->getRecordSelect(), $this->_distinct, true, true, $this->_lock)));
 		} else {
 			$records = $finder->findAll($this->toCriteria());
 		}
@@ -628,7 +672,7 @@ class TActiveRecordQuery
 	{
 		[$select, $keys] = $this->getRowSelect();
 		$rows = [];
-		foreach ($this->runSql($this->createSelectSql($select, $this->_distinct, true, true)) as $row) {
+		foreach ($this->runSql($this->createSelectSql($select, $this->_distinct, true, true, $this->_lock)) as $row) {
 			$values = [];
 			foreach ($row as $name => $value) {
 				$values[$keys[strtolower((string) $name)] ?? $name] = $value;
@@ -644,9 +688,11 @@ class TActiveRecordQuery
 	 */
 	public function one(): ?TActiveRecord
 	{
-		if ($this->getIsCompound()) {
+		if ($this->getIsCompound() || $this->_lock) {
 			$query = clone $this;
-			return $query->limit(1)->all()[0] ?? null;
+			// Oracle takes no row limit with FOR UPDATE.
+			$query->limit($this->_lock && $this->getLockDialect() === 'oci' ? null : 1);
+			return $query->all()[0] ?? null;
 		}
 		$record = $this->getRecordFinder()->find($this->toCriteria());
 		if ($record !== null) {
@@ -1214,11 +1260,32 @@ class TActiveRecordQuery
 	 * @param bool $distinct true for SELECT DISTINCT.
 	 * @param bool $ordered true to apply the ordering.
 	 * @param bool $limited true to apply the limit and the offset.
+	 * @param bool $locked true to lock the rows ({@see lockForUpdate()}).
+	 * @throws TActiveRecordException when a locked query is compound, or has a limit on Oracle.
 	 * @return string the SQL.
 	 */
-	private function createSelectSql(string $select, bool $distinct, bool $ordered, bool $limited): string
+	private function createSelectSql(string $select, bool $distinct, bool $ordered, bool $limited, bool $locked = false): string
 	{
 		$sql = ' FROM ' . $this->getTableInfo()->getTableFullName();
+		$lock = '';
+		if ($locked) {
+			if ($this->getIsCompound()) {
+				throw new TActiveRecordException('ar_query_lock_compound', $this->getRecordFinder()::class);
+			}
+			$dialect = $this->getLockDialect();
+			if ($dialect === 'oci' && $limited && ($this->getLimit() !== null || $this->getOffset() !== null)) {
+				throw new TActiveRecordException('ar_query_lock_limit', $this->getRecordFinder()::class);
+			}
+			if ($dialect === 'sqlsrv') {
+				$sql .= ' WITH (UPDLOCK, ROWLOCK)';
+			}
+			$lock = match ($dialect) {
+				'sqlsrv', 'sqlite' => '',
+				'ibm' => ' WITH RS USE AND KEEP UPDATE LOCKS',
+				'firebird' => ' WITH LOCK',
+				default => ' FOR UPDATE',
+			};
+		}
 		foreach ($this->_joins as $join) {
 			$sql .= ' ' . $join['sql'];
 		}
@@ -1243,20 +1310,34 @@ class TActiveRecordQuery
 		$limit = $limited ? $this->getLimit() : null;
 		$offset = $limited ? $this->getOffset() : null;
 		if ($limit === null && $offset === null) {
-			return $head . $sql;
+			return $head . $sql . $lock;
 		}
 		$builder = $this->getRecordFinder()->getRecordGateway()->getCommand($this->getRecordFinder())->getBuilder();
 		if ($builder instanceof TFirebirdCommandBuilder) {
 			// FIRST and SKIP stand before DISTINCT.
 			$window = ($limit !== null ? 'FIRST ' . $limit . ' ' : '') . ($offset !== null ? 'SKIP ' . $offset . ' ' : '');
-			return 'SELECT ' . $window . ($distinct ? 'DISTINCT ' : '') . $sql;
+			return 'SELECT ' . $window . ($distinct ? 'DISTINCT ' : '') . $sql . $lock;
 		}
 		if ($builder instanceof TOracleCommandBuilder) {
 			// The Oracle builder rewrites the statement over the table alone, without its joins.
 			return $head . $sql . ($offset !== null ? ' OFFSET ' . $offset . ' ROWS' : '')
 				. ($limit !== null ? ' FETCH NEXT ' . $limit . ' ROWS ONLY' : '');
 		}
-		return $builder->applyLimitOffset($head . $sql, $limit ?? -1, $offset ?? -1);
+		return $builder->applyLimitOffset($head . $sql, $limit ?? -1, $offset ?? -1) . $lock;
+	}
+
+	/**
+	 * @return string the driver family that decides the lock clause: `sqlsrv`, `sqlite`,
+	 *   `ibm`, `firebird`, `oci`, or an empty string for `FOR UPDATE`.
+	 */
+	protected function getLockDialect(): string
+	{
+		$driver = strtolower((string) $this->getRecordFinder()->getDbConnection()->getDriverName());
+		return match ($driver) {
+			'sqlsrv', 'mssql', 'dblib' => 'sqlsrv',
+			'sqlite', 'ibm', 'firebird', 'oci' => $driver,
+			default => '',
+		};
 	}
 
 	/**

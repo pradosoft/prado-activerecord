@@ -147,6 +147,18 @@ $users = UserRecord::finder()->withOrders()->findAll($criteria);
 
 ---
 
+## Row Locks
+
+`lockForUpdate()` makes `all()`, `one()`, and `rows()` lock the rows they read until the transaction ends.
+
+```php
+$account = AccountRecord::query()->where('id', $id)->lockForUpdate()->one();
+```
+
+The clause differs per driver, and a locked query takes no join, group, select list, or `distinct()`. See [Locking Rows](transactions.md#locking-rows).
+
+---
+
 ## Joins
 
 `join()` and `leftJoin()` join the table of a relation on the keys of the relation. The conditions and the ordering that follow name a column of the joined table as `relation.column`.

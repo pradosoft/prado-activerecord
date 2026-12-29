@@ -458,4 +458,93 @@ class TActiveRecordLifecycleTest extends TestCase
 		}));
 		$this->assertSame(['one', 'two', 'three'], $this->names());
 	}
+
+	private function deadlock(): \PDOException
+	{
+		$e = new \PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock');
+		$e->errorInfo = ['40001', 1213, 'Deadlock found when trying to get lock'];
+		return $e;
+	}
+
+	public function testTransaction_retriesAfterADeadlockAndKeepsTheLastAttemptOnly()
+	{
+		$attempts = 0;
+		$result = LcItem::transaction(function () use (&$attempts) {
+			$attempts++;
+			(new LcItem(['name' => 'try' . $attempts]))->save();
+			if ($attempts < 3) {
+				throw $this->deadlock();
+			}
+			return $attempts;
+		}, 3);
+
+		$this->assertSame(3, $result);
+		$this->assertSame(['one', 'two', 'try3'], $this->names());
+	}
+
+	public function testTransaction_throwsTheDeadlockWhenTheRetriesAreUsedOrNoneIsAllowed()
+	{
+		foreach ([0 => 1, 2 => 3] as $retries => $expected) {
+			$attempts = 0;
+			try {
+				LcItem::transaction(function () use (&$attempts) {
+					$attempts++;
+					(new LcItem(['name' => 'try' . $attempts]))->save();
+					throw $this->deadlock();
+				}, $retries);
+				$this->fail('The deadlock is thrown after the last attempt.');
+			} catch (\PDOException) {
+			}
+			$this->assertSame($expected, $attempts);
+			$this->assertNull(LcItem::connection()->getCurrentTransaction());
+			$this->assertSame(['one', 'two'], $this->names());
+		}
+	}
+
+	public function testTransaction_retriesTheMessagesTheFrameworkWraps()
+	{
+		foreach ([
+			'TDbCommand failed to execute the query SQL "x": SQLSTATE[40P01]: Deadlock detected' => 2,
+			'OCIStmtExecute: ORA-00060: deadlock detected while waiting for resource' => 2,
+			'SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction' => 2,
+			'SQLSTATE[HY000]: General error: 5 database is locked' => 2,
+			'SQLSTATE[23000]: Integrity constraint violation' => 1,
+		] as $message => $expected) {
+			$attempts = 0;
+			try {
+				LcItem::transaction(function () use (&$attempts, $message) {
+					$attempts++;
+					throw new \RuntimeException('wrapped', 0, new \Prado\Exceptions\TDbException($message));
+				}, 1);
+			} catch (\RuntimeException) {
+			}
+			$this->assertSame($expected, $attempts, $message);
+		}
+	}
+
+	public function testTransaction_nestedCallDoesNotRetry()
+	{
+		$attempts = 0;
+		try {
+			LcItem::transaction(function () use (&$attempts) {
+				LcItem::transaction(function () use (&$attempts) {
+					$attempts++;
+					throw $this->deadlock();
+				}, 5);
+			});
+		} catch (\PDOException) {
+		}
+		$this->assertSame(1, $attempts);
+
+		$outer = 0;
+		LcItem::transaction(function () use (&$outer) {
+			$outer++;
+			LcItem::transaction(function () use ($outer) {
+				if ($outer === 1) {
+					throw $this->deadlock();
+				}
+			});
+		}, 1);
+		$this->assertSame(2, $outer, 'The outer call retries the deadlock of a nested call.');
+	}
 }

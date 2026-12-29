@@ -926,14 +926,27 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * A return value never rolls back, so a function throws to undo its writes. A
 	 * caller that catches the exception of a nested call keeps the outer transaction.
 	 * `TActiveRecord::transaction()` uses the connection of the record manager.
+	 *
+	 * `$retries` runs the function again after the database rolled the transaction
+	 * back for a deadlock or a serialization failure. The function then starts from
+	 * the beginning, so it reads the records it changes inside itself. A call inside
+	 * an active transaction does not retry.
+	 * ```php
+	 * AccountRecord::transaction(function () use ($from, $to, $amount) {
+	 *     $a = AccountRecord::query()->where('id', $from)->lockForUpdate()->one();
+	 *     $b = AccountRecord::query()->where('id', $to)->lockForUpdate()->one();
+	 *     ...
+	 * }, retries: 3);
+	 * ```
 	 * @param callable $work the function; it receives the connection.
+	 * @param int $retries the number of times to run the function again after a deadlock.
 	 * @return mixed the value the function returns.
 	 * @since 2.0.0 of prado-activerecord
 	 */
-	public static function transaction(callable $work): mixed
+	public static function transaction(callable $work, int $retries = 0): mixed
 	{
 		$connection = static::class === self::class ? self::getActiveDbConnection() : static::finder()->getDbConnection();
-		return self::getRecordManager()->getRecordGateway()->transaction($connection, $work);
+		return self::getRecordManager()->getRecordGateway()->transaction($connection, $work, $retries);
 	}
 
 	/**

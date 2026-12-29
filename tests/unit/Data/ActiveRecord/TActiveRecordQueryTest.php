@@ -917,4 +917,42 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 			$loaded
 		);
 	}
+
+	// ----- lockForUpdate -----
+
+	public function testLockForUpdate_readsTheSameRowsAndIsIgnoredByTheOtherRuns()
+	{
+		$query = QryPlayer::query()->where('active', true)->whereNotNull('team_id')->orderBy('name', 'desc')->lockForUpdate();
+
+		$this->assertTrue($query->getIsLockForUpdate());
+		$this->assertSame(['cat', 'ann'], $this->names($query->all()));
+		$this->assertStringStartsWith('SELECT "qry_player"."id"', end($this->sql));
+		$this->assertStringNotContainsString('FOR UPDATE', end($this->sql), 'SQLite has no lock clause.');
+		$this->assertSame('cat', $query->one()->name);
+		$this->assertSame(['ann'], $this->names((clone $query)->limit(1)->offset(1)->all()));
+		$this->assertSame(['cat', 'ann'], array_column($query->rows(), 'name'));
+		$this->assertSame(2, $query->count());
+		$this->assertTrue($query->exists());
+		$this->assertEquals(40, $query->sum('score'));
+		$this->assertSame('reds', $query->with('team')->all()[1]->team->name);
+		$this->assertInstanceOf(\Prado\Data\ActiveRecord\TActiveRecordCriteria::class, $query->toCriteria());
+		$this->assertFalse($query->lockForUpdate(false)->getIsLockForUpdate());
+	}
+
+	public function testLockForUpdate_compoundQueryThrows()
+	{
+		foreach ([
+			fn () => QryPlayer::query()->join('team')->lockForUpdate()->all(),
+			fn () => QryPlayer::query()->distinct()->lockForUpdate()->one(),
+			fn () => QryPlayer::query()->select('name')->lockForUpdate()->rows(),
+		] as $call) {
+			try {
+				$call();
+				$this->fail('A locked query reads one table.');
+			} catch (TActiveRecordException $e) {
+				$this->assertSame('ar_query_lock_compound', $e->getErrorCode());
+			}
+		}
+		$this->assertSame(3, QryPlayer::query()->join('team')->lockForUpdate()->count());
+	}
 }

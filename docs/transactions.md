@@ -2,7 +2,7 @@
 
 # Transactions
 
-`RecordClass::transaction()` runs a function inside a database transaction on the connection of the record class. A call inside a running transaction uses a savepoint. This page covers the commit and rollback rules, nested calls, the savepoint statement of each driver, and the gateway methods behind the call. It applies to version 2.0.
+`RecordClass::transaction()` runs a function inside a database transaction on the connection of the record class. A call inside a running transaction uses a savepoint. This page covers the commit and rollback rules, nested calls, the savepoint statement of each driver, the retry after a deadlock, row locks with `lockForUpdate()`, and the gateway methods behind the call. It applies to version 2.0.
 
 ---
 
@@ -68,6 +68,77 @@ An exception that the outer function does not catch passes through it and rolls 
 
 ---
 
+## Retry After a Deadlock
+
+A database ends one of two transactions that wait on each other, and a serializable transaction can fail at a write or at the commit. The same work usually succeeds when it runs again. `$retries` states how many more times `transaction()` runs the function.
+
+```php
+AccountRecord::transaction(function () use ($from, $to, $amount) {
+    $a = AccountRecord::query()->where('id', $from)->lockForUpdate()->one();
+    $b = AccountRecord::query()->where('id', $to)->lockForUpdate()->one();
+    $a->balance -= $amount;
+    $b->balance += $amount;
+    $a->save();
+    $b->save();
+}, retries: 3);
+```
+
+| After an exception | Result |
+|---|---|
+| a deadlock, a serialization failure, or a lock timeout, with a retry left | rollback, a random wait of up to 50 ms times the attempt number, then the function runs again in a new transaction |
+| the same, with no retry left | rollback; the exception is thrown again |
+| any other exception | rollback; the exception is thrown again |
+
+The exception and its previous exceptions are matched by message, because the framework wraps a driver error in a `TDbException` that keeps the message.
+
+| Match | Reported by |
+|---|---|
+| `SQLSTATE[40001]` | every driver for a serialization failure; MySQL, SQL Server, DB2, and Firebird for a deadlock |
+| `SQLSTATE[40P01]` | PostgreSQL for a deadlock |
+| `ORA-00060`, `ORA-08177` | Oracle |
+| the word `deadlock` | a driver that reports it without the state |
+| `Lock wait timeout` | MySQL |
+| `database is locked` | SQLite |
+
+- The function starts from the beginning on each attempt. It reads the records it changes inside itself. A record that was made outside keeps the values and the state of the failed attempt.
+- A call inside an active transaction does not retry. The database ended or doomed the outer transaction, so the outermost call is the one that states `$retries`.
+- An effect outside the database, such as a sent message, happens once per attempt.
+
+---
+
+## Locking Rows
+
+`lockForUpdate()` on a [query](queries.md) locks the rows it reads until the transaction ends. Another transaction that updates, deletes, or locks one of those rows waits.
+
+```php
+$job = JobRecord::transaction(function () {
+    $job = JobRecord::query()->where('state', 'ready')->orderBy('id')->lockForUpdate()->one();
+    if ($job !== null) {
+        $job->state = 'running';
+        $job->save();
+    }
+    return $job;
+});
+```
+
+| Driver | SQL |
+|---|---|
+| MySQL, PostgreSQL, Oracle | `FOR UPDATE` after the statement |
+| SQL Server | `WITH (UPDLOCK, ROWLOCK)` after the table name |
+| IBM DB2 | `WITH RS USE AND KEEP UPDATE LOCKS` after the statement |
+| Firebird | `WITH LOCK` after the statement |
+| SQLite | none; a write transaction locks the whole database |
+
+- `all()`, `one()`, and `rows()` lock. `count()`, `exists()`, the aggregates, `delete()`, and `toCriteria()` ignore the lock.
+- The lock covers the rows of the query's table. The queries of `with()` take no lock.
+- A join, a group, a select list, or `distinct()` with the lock throws `ar_query_lock_compound`.
+- Oracle takes no row limit with `FOR UPDATE`. `limit()` or `offset()` with the lock throws `ar_query_lock_limit` there, and `one()` reads and locks every matching row, then returns the first.
+- A lock outside a transaction ends with the statement.
+- The rows a database locks depend on its isolation level and its indexes. MySQL can lock the index range a condition scans.
+- A locked read replaces the version check of [optimistic locking](records.md) for the time of the transaction; a record class can use both.
+
+---
+
 ## Other Writes in a Transaction
 
 | Call | Transaction |
@@ -86,7 +157,9 @@ The record events `OnSaved`, `OnInserted`, `OnUpdated`, and `OnDeleted` are rais
 
 | Method | Role |
 |---|---|
-| `transaction(TDbConnection $connection, callable $work)` | begins a transaction or sets a savepoint, runs the function, and ends it |
+| `transaction(TDbConnection $connection, callable $work, int $retries = 0)` | begins a transaction or sets a savepoint, runs the function, and ends it |
+| `isRetryableException(\Throwable $exception)` | decides whether the function runs again |
+| `waitBeforeRetry(int $attempt)` | waits between two attempts |
 | `createSavepoint($connection, $name)` | sets a savepoint |
 | `releaseSavepoint($connection, $name)` | releases it |
 | `rollbackSavepoint($connection, $name)` | rolls back to it |
