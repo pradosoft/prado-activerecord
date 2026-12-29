@@ -238,4 +238,85 @@ abstract class QueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame(942, $this->query()->distinct()->where('status', CastItemStatus::Banned)->orderBy('id')->one()->id);
 		$this->assertSame(2, $this->query()->distinct()->where('status', CastItemStatus::Banned)->count());
 	}
+
+	public function test_chunk_each_and_stream()
+	{
+		$ids = fn (array $items) => array_map(fn ($item) => $item->id, $items);
+
+		$byKey = iterator_to_array($this->query()->chunk(2));
+		$this->assertSame([[941, 942], [943, 944], [945]], array_map($ids, $byKey));
+		$this->assertSame(CastItemStatus::Banned, $byKey[0][1]->status);
+		$this->assertSame([[941, 943], [944]], array_map($ids, iterator_to_array($this->query()->where('status', CastItemStatus::Active)->chunk(2))));
+		$this->assertSame([[941, 942], [943]], array_map($ids, iterator_to_array($this->query()->limit(3)->chunk(2))));
+
+		$byOffset = iterator_to_array($this->query()->orderBy('id', 'desc')->chunk(2));
+		$this->assertSame([[945, 944], [943, 942], [941]], array_map($ids, $byOffset));
+		$this->assertSame([[944, 943], [942]], array_map($ids, iterator_to_array($this->query()->orderBy('id', 'desc')->offset(1)->limit(3)->chunk(2))));
+
+		$this->assertSame([941, 942, 943, 944, 945], $ids(iterator_to_array($this->query()->each(2))));
+
+		$streamed = [];
+		foreach ($this->query()->where('status', CastItemStatus::Banned)->orderBy('id', 'desc')->stream() as $item) {
+			$streamed[] = $item->id . ':' . $item->status->value;
+		}
+		$this->assertSame(['945:banned', '942:banned'], $streamed);
+		$this->assertSame([945], $ids(iterator_to_array($this->query()->orderBy('id', 'desc')->limit(1)->stream())));
+	}
+
+	public function test_batch_update()
+	{
+		$count = $this->query()->where('status', CastItemStatus::Active)->update([
+			'status' => CastItemStatus::Banned,
+			'priority' => null,
+			'note' => 'bulk',
+		]);
+
+		$this->assertSame(3, $count);
+		$this->assertSame(5, $this->query()->where('status', CastItemStatus::Banned)->count());
+		$item = CastItemRecord::finder()->findByPk(943);
+		$this->assertNull($item->priority);
+		$this->assertSame('bulk', $item->note);
+		$this->assertSame('none', CastItemRecord::finder()->findByPk(942)->note);
+		$this->assertSame(0, $this->query()->where('id', 999)->update(['note' => 'x']));
+	}
+
+	public function test_batch_insert()
+	{
+		CastItemRecord::finder()->deleteByPk([951, 952, 953]);
+		try {
+			$count = CastItemRecord::query()->insert([
+				['id' => 951, 'name' => 'one', 'status' => CastItemStatus::Banned, 'priority' => CastItemPriority::High, 'created' => new DateTimeImmutable('2024-06-01 09:30:00'), 'settings' => ['a' => 1]],
+				['id' => 952, 'name' => "two's", 'status' => CastItemStatus::Active, 'priority' => null, 'created' => null, 'settings' => null],
+				['id' => 953, 'name' => 'three', 'status' => CastItemStatus::Active, 'priority' => CastItemPriority::Low, 'created' => null, 'settings' => null],
+			]);
+			$this->assertSame(3, $count);
+
+			$one = CastItemRecord::finder()->findByPk(951);
+			$this->assertSame('one', $one->name);
+			$this->assertSame(CastItemStatus::Banned, $one->status);
+			$this->assertSame(CastItemPriority::High, $one->priority);
+			$this->assertSame('2024-06-01 09:30:00', $one->created->format('Y-m-d H:i:s'));
+			$this->assertSame(['a' => 1], $one->settings);
+			$this->assertSame('none', $one->note, 'A column no row names takes its default.');
+			$two = CastItemRecord::finder()->findByPk(952);
+			$this->assertSame("two's", $two->name);
+			$this->assertNull($two->priority);
+			$this->assertNull($two->created);
+
+			try {
+				CastItemRecord::query()->insert([
+					['id' => 954, 'name' => 'four'],
+					['id' => 951, 'name' => 'duplicate key'],
+				]);
+				$this->fail('The primary key 951 exists.');
+			} catch (\Throwable $e) {
+				$this->assertNotInstanceOf(\PHPUnit\Framework\AssertionFailedError::class, $e);
+			}
+			$this->assertNull(CastItemRecord::finder()->getDbConnection()->getCurrentTransaction());
+			$this->assertNull(CastItemRecord::finder()->findByPk(954), 'The failed call wrote no row.');
+		} finally {
+			CastItemRecord::finder()->getDbConnection()->getCurrentTransaction()?->rollback();
+			CastItemRecord::finder()->deleteByPk([951, 952, 953, 954]);
+		}
+	}
 }

@@ -2,7 +2,7 @@
 
 # Queries
 
-`TActiveRecordQuery` builds a query over the table of one record class from method calls. Every value is bound as a parameter, and every column is named by a property or a column of the record class. This page covers the conditions, ordering and limits, the methods that run a query, joins, grouped rows, eager loading with `with()`, and relations as queries. It is new in 2.0.
+`TActiveRecordQuery` builds a query over the table of one record class from method calls. Every value is bound as a parameter, and every column is named by a property or a column of the record class. This page covers the conditions, ordering and limits, the methods that run a query, large results, set-based writes, joins, grouped rows, eager loading with `with()`, and relations as queries. It is new in 2.0.
 
 A query builds SQL, so it applies to the SQL drivers. The finder methods of [Finders](finders.md) remain available, and `toCriteria()` passes a query to any of them.
 
@@ -144,6 +144,99 @@ UserRecord::query()->orderBy(['level' => 'desc', 'username' => 'asc']);
 $criteria = UserRecord::query()->where('level', '>', 3)->orderBy('username')->toCriteria();
 $users = UserRecord::finder()->withOrders()->findAll($criteria);
 ```
+
+---
+
+## Large Results
+
+`all()` builds every record before it returns. Three methods read a large result in parts. Each returns a generator for a `foreach` loop.
+
+```php
+foreach (PlayerRecord::query()->where('active', true)->with('team')->chunk(500) as $players) {
+    // $players is an array of up to 500 records, with their teams loaded
+}
+
+foreach (PlayerRecord::query()->where('active', true)->each() as $player) {
+    // one record at a time, read 100 per query
+}
+
+foreach (LogRecord::query()->where('level', 'error')->orderBy('id')->stream() as $log) {
+    // one record at a time from a single open statement
+}
+```
+
+| Method | Queries | Yields | `with()` |
+|---|---|---|---|
+| `chunk($size)` | one per group | arrays of up to `$size` records | loads per group |
+| `each($size = 100)` | one per group | records, with keys from 0 | loads per group |
+| `stream()` | one | records, built when the loop reaches their row | throws `ar_query_stream_with` |
+
+`chunk()` and `each()` page in one of two ways:
+
+| Query | Paging |
+|---|---|
+| no ordering, no offset, and a single-column primary key | by key: each query reads the rows after the last key, in key order |
+| any other | by offset, in the ordering of the query; without one, in primary key order |
+
+- Paging by key reads each row once when the loop inserts, updates, or deletes rows. Paging by offset skips or repeats rows when the loop changes which rows match or their order; give such a loop no ordering.
+- `limit()` is the total number of records. `offset()` is where the first group starts.
+- A table without a primary key needs an ordering (`ar_query_chunk_order`). A `$size` under 1 throws `ar_query_chunk_size`.
+- The records of a group share a result set, so a lazy relation loads once per group.
+- `stream()` keeps its statement open during the loop. A driver that allows one open statement per connection runs no other query on it until the loop ends. The MySQL driver buffers the rows in the client unless `PDO::MYSQL_ATTR_USE_BUFFERED_QUERY` is false.
+- A streamed record has no result set, so a lazy relation loads per record.
+- `chunk()` and `stream()` check their arguments and `stream()` runs its query at the call. The queries of `chunk()` run as the loop advances.
+
+---
+
+## Set-Based Writes
+
+`update()`, `insert()`, and `delete()` write rows with SQL statements and build no records.
+
+```php
+// one UPDATE
+PlayerRecord::query()->where('team_id', 3)->update(['active' => false, 'rank' => Rank::Retired]);
+
+// one INSERT with two rows
+PlayerRecord::query()->insert([
+    ['name' => 'Ann', 'team_id' => 1, 'rank' => Rank::Pro],
+    ['name' => 'Ben', 'team_id' => 1, 'rank' => Rank::Rookie],
+]);
+
+// one DELETE
+PlayerRecord::query()->where('active', false)->delete();
+```
+
+| Method | Statement | Returns |
+|---|---|---|
+| `update(array $values)` | `UPDATE ... SET ... WHERE` the conditions of the query | the row count the driver reports |
+| `insert(iterable $rows)` | `INSERT` of the rows, in one transaction | the row count the driver reports |
+| `delete()` | `DELETE ... WHERE` the conditions of the query | the row count |
+
+Rules for all three:
+
+- A key is a property name or a column name. A value passes through the cast of its property. `null` writes `NULL`.
+- No event of the record is raised: no `OnSaving`, `OnInsert`, `OnUpdate`, `OnDelete`, and none of the after events. `OnCreateCommand` is raised.
+- A `#[TRecordVersion]` column is not checked, set, or counted up. Name it in `$values` or in the rows to write it.
+- Records in memory keep their values.
+
+`update()` and `delete()`:
+
+- need a condition (`ar_query_update_unconditional`, `ar_delete_all_unconditional`); `whereRaw('1=1')` states every row
+- take no limit or offset (`ar_query_update_limit`, `ar_query_delete_limit`) and no join, group, select list, or `distinct()` (`ar_query_compound`)
+- return the row count of the driver; MySQL leaves out a row whose values did not change, unless the connection sets `PDO::MYSQL_ATTR_FOUND_ROWS`
+
+`insert()`:
+
+| Driver | Statements |
+|---|---|
+| MySQL, PostgreSQL, SQLite, SQL Server | one `INSERT` with several rows, for up to 500 rows and 900 values each |
+| Oracle, Firebird, IBM DB2 | one `INSERT` per row |
+
+- Every row has the keys of the first row, in the same order (`ar_query_insert_columns`). The check runs on all rows before the first statement.
+- A column that no row names takes its default. No generated key is returned.
+- A failed statement rolls back every row of the call. Inside an active transaction the call uses a savepoint.
+- `$rows` can be a generator. The rows are held in memory until the call ends, so a very large import calls `insert()` once per batch.
+- The conditions, the ordering, and the limit of the query do not apply.
 
 ---
 

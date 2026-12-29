@@ -49,6 +49,12 @@ ar_query_invalid_aggregate					= The aggregate function ''{0}'' is not one of: {
 ar_query_invalid_alias						= The select alias ''{0}'' holds a character other than a letter, a digit, or an underscore.
 ar_query_lock_compound						= A query of ''{0}'' with lockForUpdate() takes no join, group, select list, or distinct().
 ar_query_lock_limit							= A query of ''{0}'' with lockForUpdate() takes no limit or offset on Oracle, which has no row limit with FOR UPDATE.
+ar_query_update_unconditional				= update() on a query of ''{0}'' needs a condition; add whereRaw(''1=1'') to update every row.
+ar_query_update_limit						= update() on a query of ''{0}'' takes no limit or offset.
+ar_query_insert_columns						= insert() on a query of ''{0}'' needs every row to have the keys of the first row, in order: {1}.
+ar_query_chunk_size							= The chunk size {0} is less than 1.
+ar_query_chunk_order						= chunk() on a query of ''{0}'' needs an ordering, because the table has no primary key.
+ar_query_stream_with						= stream() on a query of ''{0}'' loads no relations; use each() or chunk() with with().
 ar_lazy_load_guard							= Lazy read of relation ''{0}'' on one of {2} ''{1}'' records of one result. Load the relation with with(), or set LazyLoading to Batch.
 ar_query_unknown_column						= Active Record ''{1}'' has no column or property ''{0}'' in table ''{2}''.
 ar_query_invalid_operator					= The query operator ''{0}'' is not one of: {1}.

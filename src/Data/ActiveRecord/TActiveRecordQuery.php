@@ -63,6 +63,10 @@ use Prado\Data\DataGateway\TSqlCriteria;
  * join, a group, a select list, or {@see distinct()} builds its own SQL statement; any
  * other runs through the finder.
  *
+ * {@see chunk()}, {@see each()}, and {@see stream()} read a large result in parts.
+ * {@see update()}, {@see insert()}, and {@see delete()} write rows with SQL statements
+ * and build no records. {@see lockForUpdate()} locks the rows a query reads.
+ *
  * {@see toCriteria()} returns the query as a {@see TActiveRecordCriteria}, which every
  * finder method accepts. The query builds SQL, so it applies to the SQL drivers.
  *
@@ -789,6 +793,264 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Updates the matching rows with one statement.
+	 * ```php
+	 * PlayerRecord::query()->where('team_id', 3)->update(['active' => false, 'rank' => Rank::Retired]);
+	 * ```
+	 * - A key is a property name or a column name. A value passes through the cast of its property; null writes `NULL`.
+	 * - No record is built: no OnUpdate or OnSaved event is raised, no version column is checked or counted up, and records in memory keep their values.
+	 * - The ordering does not apply.
+	 * @param array<string, mixed> $values column => new value.
+	 * @throws TActiveRecordException when the query has no condition (`ar_query_update_unconditional`),
+	 *   has a limit or an offset (`ar_query_update_limit`), or has a join, a group, a select list, or `distinct()`.
+	 * @return int the number of rows the driver reports as updated; 0 for an empty `$values`.
+	 */
+	public function update(array $values): int
+	{
+		$finder = $this->getRecordFinder();
+		if ($this->getIsCompound()) {
+			throw new TActiveRecordException('ar_query_compound', 'update()', $finder::class);
+		}
+		if ($this->getLimit() !== null || $this->getOffset() !== null) {
+			throw new TActiveRecordException('ar_query_update_limit', $finder::class);
+		}
+		$condition = $this->compile($this->getConditionSql(), false);
+		if ($condition === '') {
+			throw new TActiveRecordException('ar_query_update_unconditional', $finder::class);
+		}
+		if (count($values) === 0) {
+			return 0;
+		}
+		$parameters = $this->getParameters();
+		$sets = [];
+		$index = 0;
+		foreach ($values as $name => $value) {
+			$value = $this->getDatabaseValue((string) $name, $value);
+			if ($value === null) {
+				$sets[] = $this->getWriteColumnSql((string) $name) . ' = NULL';
+				continue;
+			}
+			$parameter = ':aru' . (++$index);
+			$parameters[$parameter] = $value;
+			$sets[] = $this->getWriteColumnSql((string) $name) . ' = ' . $parameter;
+		}
+		$sql = 'UPDATE ' . $this->getTableInfo()->getTableFullName() . ' SET ' . implode(', ', $sets) . ' WHERE ' . $condition;
+		return $this->executeSql($sql, $parameters);
+	}
+
+	/**
+	 * Inserts rows into the table of the query's class, inside one transaction. The
+	 * conditions, the ordering, and the limit of the query do not apply.
+	 * ```php
+	 * PlayerRecord::query()->insert([
+	 *     ['name' => 'Ann', 'team_id' => 1, 'rank' => Rank::Pro],
+	 *     ['name' => 'Ben', 'team_id' => 1, 'rank' => Rank::Rookie],
+	 * ]);
+	 * ```
+	 *
+	 * | Driver | Statements |
+	 * |---|---|
+	 * | MySQL, PostgreSQL, SQLite, SQL Server | one INSERT with several rows, for up to 500 rows and 900 values each |
+	 * | Oracle, Firebird, IBM DB2 | one INSERT per row |
+	 *
+	 * - A row is an array of property name or column name => value. Every row has the keys of the first row.
+	 * - A value passes through the cast of its property; null writes `NULL`. A column that no row names takes its default.
+	 * - No record is built: no OnInsert or OnSaved event is raised, no version column is set, and no generated key is returned.
+	 * - A failed statement rolls back every row of the call. Inside an active transaction the call uses a savepoint.
+	 * @param iterable<array<string, mixed>> $rows the rows.
+	 * @throws TActiveRecordException when a row is empty or its keys differ from the first row (`ar_query_insert_columns`).
+	 * @return int the number of rows the driver reports as inserted.
+	 */
+	public function insert(iterable $rows): int
+	{
+		$finder = $this->getRecordFinder();
+		$names = null;
+		$columns = [];
+		$data = [];
+		foreach ($rows as $row) {
+			if ($names === null) {
+				$names = array_map('strval', array_keys($row));
+				foreach ($names as $name) {
+					$columns[] = $this->getWriteColumnSql($name);
+				}
+			}
+			if (count($row) === 0 || array_map('strval', array_keys($row)) !== $names) {
+				throw new TActiveRecordException('ar_query_insert_columns', $finder::class, implode(', ', $names));
+			}
+			$values = [];
+			foreach ($row as $name => $value) {
+				$values[] = $this->getDatabaseValue((string) $name, $value);
+			}
+			$data[] = $values;
+		}
+		if (count($data) === 0) {
+			return 0;
+		}
+		$driver = strtolower((string) $finder->getDbConnection()->getDriverName());
+		$multiRow = in_array($driver, ['mysql', 'pgsql', 'sqlite', 'sqlsrv', 'mssql', 'dblib'], true);
+		$size = $multiRow ? max(1, min(500, intdiv(900, count($columns)))) : 1;
+		$head = 'INSERT INTO ' . $this->getTableInfo()->getTableFullName() . ' (' . implode(', ', $columns) . ') VALUES ';
+		return $finder->getRecordGateway()->transaction($finder->getDbConnection(), function () use ($data, $size, $head) {
+			$count = 0;
+			foreach (array_chunk($data, $size) as $chunk) {
+				$parameters = [];
+				$tuples = [];
+				foreach ($chunk as $values) {
+					$items = [];
+					foreach ($values as $value) {
+						if ($value === null) {
+							$items[] = 'NULL';
+							continue;
+						}
+						$parameter = ':ari' . (count($parameters) + 1);
+						$parameters[$parameter] = $value;
+						$items[] = $parameter;
+					}
+					$tuples[] = '(' . implode(', ', $items) . ')';
+				}
+				$count += $this->executeSql($head . implode(', ', $tuples), $parameters);
+			}
+			return $count;
+		});
+	}
+
+	/**
+	 * Reads the matching records in groups, with one query per group, so a large
+	 * result does not stay in memory at once.
+	 * ```php
+	 * foreach (PlayerRecord::query()->where('active', true)->with('team')->chunk(500) as $players) {
+	 *     foreach ($players as $player) { ... }
+	 * }
+	 * ```
+	 *
+	 * | Query | Paging |
+	 * |---|---|
+	 * | no ordering, no offset, and a table with a single-column primary key | by key: each query reads the rows after the last key, in key order |
+	 * | any other | by offset, in the ordering of the query; without one, in primary key order |
+	 *
+	 * - Paging by key is not affected by rows that the loop inserts, updates, or deletes. Paging by offset skips or repeats rows when the loop changes which rows match or their order.
+	 * - {@see with()} loads the relations of each group. The records of a group share a result set for batch lazy loading.
+	 * - {@see limit()} is the total number of records. {@see offset()} is where the first group starts.
+	 * @param int $size the number of records per group, 1 or more.
+	 * @throws TActiveRecordException when `$size` is less than 1 (`ar_query_chunk_size`), or the
+	 *   query has no ordering and its table has no primary key (`ar_query_chunk_order`).
+	 * @return \Generator<int, T[]> the groups; the last one can hold fewer records.
+	 */
+	public function chunk(int $size): \Generator
+	{
+		$finder = $this->getRecordFinder();
+		if ($size < 1) {
+			throw new TActiveRecordException('ar_query_chunk_size', $size);
+		}
+		$primary = array_values($this->getTableInfo()->getPrimaryKeys());
+		$ordered = count($this->getOrdersBy()) > 0;
+		if (!$ordered && count($primary) === 0) {
+			throw new TActiveRecordException('ar_query_chunk_order', $finder::class);
+		}
+		$byKey = !$ordered && $this->getOffset() === null && count($primary) === 1;
+		return $this->readChunks($size, $byKey ? (string) $primary[0] : null, $ordered ? [] : array_map('strval', $primary));
+	}
+
+	/**
+	 * @param int $size the number of records per group.
+	 * @param ?string $key the primary key column to page by; null to page by offset.
+	 * @param string[] $order the columns to order by when the query has no ordering.
+	 * @return \Generator<int, T[]> the groups.
+	 */
+	private function readChunks(int $size, ?string $key, array $order): \Generator
+	{
+		$remaining = $this->getLimit();
+		$offset = $this->getOffset() ?? 0;
+		$last = null;
+		while ($remaining === null || $remaining > 0) {
+			$query = clone $this;
+			foreach ($order as $column) {
+				$query->orderBy($column);
+			}
+			$take = $remaining === null ? $size : min($size, $remaining);
+			$query->limit($take);
+			if ($key === null) {
+				$query->offset($offset > 0 ? $offset : null);
+			} elseif ($last !== null) {
+				$query->where($key, '>', $last);
+			}
+			$records = $query->all();
+			$count = count($records);
+			if ($count === 0) {
+				return;
+			}
+			if ($key !== null) {
+				$last = $records[$count - 1]->getColumnValue($this->getColumnName($key));
+			}
+			$offset += $count;
+			if ($remaining !== null) {
+				$remaining -= $count;
+			}
+			yield $records;
+			if ($count < $take) {
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Reads the matching records one at a time over the groups of {@see chunk()}.
+	 * ```php
+	 * foreach (PlayerRecord::query()->where('active', true)->each() as $player) { ... }
+	 * ```
+	 * @param int $size the number of records each query reads.
+	 * @return \Generator<int, T> the records, with keys that count from 0.
+	 */
+	public function each(int $size = 100): \Generator
+	{
+		$chunks = $this->chunk($size);
+		return (function () use ($chunks) {
+			$index = 0;
+			foreach ($chunks as $records) {
+				foreach ($records as $record) {
+					yield $index++ => $record;
+				}
+			}
+		})();
+	}
+
+	/**
+	 * Runs the query once and builds each record when the loop reaches its row, so
+	 * the records are not held together.
+	 * ```php
+	 * foreach (LogRecord::query()->where('level', 'error')->orderBy('id')->stream() as $log) { ... }
+	 * ```
+	 * - The statement stays open during the loop. A driver that allows one open statement per connection runs no other query on it until the loop ends; {@see each()} has no such limit.
+	 * - The MySQL driver buffers the result rows in the client unless `PDO::MYSQL_ATTR_USE_BUFFERED_QUERY` is false.
+	 * - The records share no result set, so a lazy relation loads per record.
+	 * @throws TActiveRecordException when the query names relations with {@see with()}
+	 *   (`ar_query_stream_with`), or has a group or a select list.
+	 * @return \Generator<int, T> the records.
+	 */
+	public function stream(): \Generator
+	{
+		$finder = $this->getRecordFinder();
+		if (count($this->_groups) > 0 || count($this->_selects) > 0) {
+			throw new TActiveRecordException('ar_query_rows_only', $finder::class);
+		}
+		if (count($this->getWith()) > 0) {
+			throw new TActiveRecordException('ar_query_stream_with', $finder::class);
+		}
+		$sql = $this->createSelectSql($this->getRecordSelect(), $this->_distinct, true, true, $this->_lock);
+		$gatewayCommand = $finder->getRecordGateway()->getCommand($finder);
+		$builder = $gatewayCommand->getBuilder();
+		$command = $builder->createCommand($sql);
+		$builder->bindArrayValues($command, $this->getParameters());
+		$gatewayCommand->onCreateCommand($command, new TActiveRecordCriteria());
+		$reader = $gatewayCommand->onExecuteCommand($command, $command->query());
+		return (function () use ($reader, $finder) {
+			foreach ($reader as $row) {
+				yield $finder->populateRecords([$row])[0];
+			}
+		})();
+	}
+
+	/**
 	 * @throws TActiveRecordException when the query has a join, a group, a select list, or
 	 *   `distinct()`, which a criteria does not hold.
 	 * @return TActiveRecordCriteria the condition, parameters, ordering, limit, and offset of the query.
@@ -1359,6 +1621,36 @@ class TActiveRecordQuery
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * Runs a statement that writes rows on the finder's connection. The gateway
+	 * raises OnCreateCommand for it.
+	 * @param string $sql the statement.
+	 * @param array<string, mixed> $parameters parameter name => bound value.
+	 * @return int the number of rows the driver reports.
+	 */
+	private function executeSql(string $sql, array $parameters): int
+	{
+		$finder = $this->getRecordFinder();
+		$gatewayCommand = $finder->getRecordGateway()->getCommand($finder);
+		$builder = $gatewayCommand->getBuilder();
+		$command = $builder->createCommand($sql);
+		$builder->bindArrayValues($command, $parameters);
+		$gatewayCommand->onCreateCommand($command, new TActiveRecordCriteria());
+		return (int) $command->execute();
+	}
+
+	/**
+	 * @param string $name a property name or a column name of the finder's table.
+	 * @return string the quoted column name, without the table name.
+	 */
+	private function getWriteColumnSql(string $name): string
+	{
+		if (str_contains($name, '.')) {
+			throw new TActiveRecordException('ar_query_unknown_column', $name, $this->getRecordFinder()::class, $this->getTableInfo()->getTableFullName());
+		}
+		return $this->getTableInfo()->getColumn($this->getColumnName($name))->getColumnName();
 	}
 
 	/**

@@ -955,4 +955,195 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		}
 		$this->assertSame(3, QryPlayer::query()->join('team')->lockForUpdate()->count());
 	}
+
+	// ----- chunk, each, stream -----
+
+	public function testChunk_pagesByKeyWhenTheQueryHasNoOrdering()
+	{
+		$chunks = iterator_to_array(QryPlayer::query()->chunk(3));
+
+		$this->assertSame([['ann', 'ben', 'cat'], ['dan?']], array_map(fn ($c) => $this->names($c), $chunks));
+		$selects = array_values(array_filter($this->sql, fn ($sql) => str_contains($sql, 'qry_player')));
+		$this->assertCount(2, $selects);
+		$this->assertStringNotContainsString('OFFSET', $selects[1]);
+		$this->assertStringContainsString('"id" > :arq1', $selects[1]);
+
+		$this->assertSame([['ann', 'ben'], ['cat', 'dan?']], array_map(fn ($c) => $this->names($c), iterator_to_array(QryPlayer::query()->chunk(2))));
+		$this->assertSame([['ann', 'cat'], ['dan?']], array_map(fn ($c) => $this->names($c), iterator_to_array(QryPlayer::query()->where('active', true)->chunk(2))));
+		$this->assertSame([], iterator_to_array(QryPlayer::query()->where('id', 99)->chunk(2)));
+	}
+
+	public function testChunk_byKeySeesEveryRowWhenTheLoopChangesTheMatch()
+	{
+		$seen = [];
+		foreach (QryPlayer::query()->where('active', true)->chunk(1) as $players) {
+			$seen[] = $players[0]->name;
+			$players[0]->active = false;
+			$players[0]->save();
+		}
+
+		$this->assertSame(['ann', 'cat', 'dan?'], $seen);
+		$this->assertSame(0, QryPlayer::query()->where('active', true)->count());
+	}
+
+	public function testChunk_pagesByOffsetInTheOrderingOfTheQuery()
+	{
+		$query = QryPlayer::query()->orderBy('name', 'desc');
+
+		$this->assertSame([['dan?', 'cat', 'ben'], ['ann']], array_map(fn ($c) => $this->names($c), iterator_to_array($query->chunk(3))));
+		$this->assertStringContainsString('OFFSET', end($this->sql));
+		$this->assertSame([['cat'], ['ben']], array_map(fn ($c) => $this->names($c), iterator_to_array((clone $query)->offset(1)->limit(2)->chunk(1))));
+		$this->assertSame([['ben', 'cat']], array_map(fn ($c) => $this->names($c), iterator_to_array(QryPlayer::query()->offset(1)->limit(2)->chunk(5))));
+	}
+
+	public function testChunk_limitIsTheTotalAndRelationsLoadPerGroup()
+	{
+		$chunks = iterator_to_array(QryPlayer::query()->limit(3)->with('team')->chunk(2));
+
+		$this->assertSame([['ann', 'ben'], ['cat']], array_map(fn ($c) => $this->names($c), $chunks));
+		$this->assertSame('reds', $chunks[0][1]->team->name);
+		$this->assertSame('blues', $chunks[1][0]->team->name);
+		$this->assertSame($chunks[0][0]->getRecordSet(), $chunks[0][1]->getRecordSet());
+
+		$joined = iterator_to_array(QryPlayer::query()->join('team')->where('team.name', 'reds')->chunk(1));
+		$this->assertSame([['ann'], ['ben']], array_map(fn ($c) => $this->names($c), $joined));
+	}
+
+	public function testChunk_invalidSizeThrowsAtTheCall()
+	{
+		$this->expectException(TActiveRecordException::class);
+		QryPlayer::query()->chunk(0);
+	}
+
+	public function testEach_yieldsTheRecordsOfEveryGroup()
+	{
+		$players = iterator_to_array(QryPlayer::query()->where('active', true)->each(2));
+
+		$this->assertSame([0, 1, 2], array_keys($players));
+		$this->assertSame(['ann', 'cat', 'dan?'], $this->names($players));
+		$this->assertCount(4, iterator_to_array(QryPlayer::query()->each()));
+	}
+
+	public function testStream_runsOneQueryAndBuildsRecordsOneAtATime()
+	{
+		$count = count($this->sql);
+		$stream = QryPlayer::query()->where('active', true)->orderBy('name', 'desc')->limit(2)->stream();
+		$this->assertCount($count + 1, $this->sql);
+
+		$names = [];
+		foreach ($stream as $player) {
+			$this->assertInstanceOf(QryPlayer::class, $player);
+			$this->assertNull($player->getRecordSet());
+			$this->assertFalse($player->getIsModified());
+			$names[] = $player->name;
+		}
+		$this->assertSame(['dan?', 'cat'], $names);
+		$this->assertCount($count + 1, $this->sql);
+		$this->assertSame(QryRank::Pro, iterator_to_array(QryPlayer::query()->where('name', 'ann')->stream())[0]->rank);
+		$this->assertSame(['ann', 'ben'], $this->names(iterator_to_array(QryPlayer::query()->join('team')->where('team.name', 'reds')->orderBy('id')->stream())));
+	}
+
+	public function testStream_withRelationsOrAGroupThrows()
+	{
+		try {
+			QryPlayer::query()->with('team')->stream();
+			$this->fail('A stream loads no relations.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_query_stream_with', $e->getErrorCode());
+		}
+		$this->expectException(TActiveRecordException::class);
+		QryPlayer::query()->select('name')->stream();
+	}
+
+	// ----- update, insert -----
+
+	public function testUpdate_writesTheMatchingRowsWithOneStatement()
+	{
+		$count = QryPlayer::query()->where('team_id', 1)->update(['active' => true, 'rank' => QryRank::Pro, 'score' => null]);
+
+		$this->assertSame(2, $count);
+		$this->assertStringStartsWith('UPDATE "qry_player" SET "active" = :aru1, "rank" = :aru2, "score" = NULL WHERE "team_id" = :arq1', end($this->sql));
+		$ben = QryPlayer::finder()->findByPk(2);
+		$this->assertTrue($ben->active);
+		$this->assertSame(QryRank::Pro, $ben->rank);
+		$this->assertNull($ben->score);
+		$this->assertEquals(30, QryPlayer::finder()->findByPk(3)->score);
+
+		$this->assertSame(0, QryPlayer::query()->where('id', 99)->update(['score' => 1]));
+		$this->assertSame(0, QryPlayer::query()->where('id', 1)->update([]));
+		$this->assertSame(4, QryPlayer::query()->whereRaw('1=1')->update(['score' => 5]));
+	}
+
+	public function testUpdate_refusedForms()
+	{
+		foreach ([
+			'ar_query_update_unconditional' => fn () => QryPlayer::query()->update(['score' => 1]),
+			'ar_query_update_limit' => fn () => QryPlayer::query()->where('id', 1)->limit(1)->update(['score' => 1]),
+			'ar_query_compound' => fn () => QryPlayer::query()->join('team')->where('team.name', 'reds')->update(['score' => 1]),
+			'ar_query_unknown_column' => fn () => QryPlayer::query()->where('id', 1)->update(['nope' => 1]),
+		] as $code => $call) {
+			try {
+				$call();
+				$this->fail($code);
+			} catch (TActiveRecordException $e) {
+				$this->assertSame($code, $e->getErrorCode());
+			}
+		}
+		$this->assertEquals(60, QryPlayer::query()->sum('score'));
+	}
+
+	public function testInsert_writesSeveralRowsWithOneStatement()
+	{
+		$count = QryPlayer::query()->insert([
+			['name' => 'eve', 'team_id' => 3, 'active' => true, 'rank' => QryRank::Rookie, 'score' => 5],
+			['name' => 'fay', 'team_id' => null, 'active' => false, 'rank' => QryRank::Pro, 'score' => null],
+		]);
+
+		$this->assertSame(2, $count);
+		$this->assertStringStartsWith('INSERT INTO "qry_player" ("name", "team_id", "active", "rank", "score") VALUES (:ari1, :ari2, :ari3, :ari4, :ari5), (:ari6, NULL, :ari7, :ari8, NULL)', end($this->sql));
+		$eve = QryPlayer::query()->where('name', 'eve')->one();
+		$this->assertSame(5, $eve->id);
+		$this->assertSame(QryRank::Rookie, $eve->rank);
+		$this->assertTrue($eve->active);
+		$fay = QryPlayer::query()->where('name', 'fay')->one();
+		$this->assertNull($fay->team_id);
+		$this->assertFalse($fay->active);
+
+		$this->assertSame(0, QryPlayer::query()->insert([]));
+	}
+
+	public function testInsert_splitsManyRowsAndRollsBackEveryRowOnAFailure()
+	{
+		$rows = [];
+		for ($i = 0; $i < 620; $i++) {
+			$rows[] = ['name' => 't' . $i, 'founded' => 2000 + $i];
+		}
+		$before = count($this->sql);
+		$this->assertSame(620, QryTeam::query()->insert((function () use ($rows) {
+			yield from $rows;
+		})()));
+		$this->assertCount($before + 2, $this->sql, 'Two columns allow 450 rows per statement.');
+		$this->assertSame(623, QryTeam::query()->count());
+
+		$rows[619] = ['name' => null, 'founded' => 1];
+		try {
+			QryTeam::query()->insert($rows);
+			$this->fail('The name column is NOT NULL.');
+		} catch (\Throwable $e) {
+			$this->assertNotInstanceOf(\PHPUnit\Framework\AssertionFailedError::class, $e);
+		}
+		$this->assertSame(623, QryTeam::query()->count());
+		$this->assertNull(QryTeam::finder()->getDbConnection()->getCurrentTransaction());
+	}
+
+	public function testInsert_rowWithOtherKeysThrowsBeforeAnyStatement()
+	{
+		try {
+			QryTeam::query()->insert([['name' => 'a', 'founded' => 1], ['founded' => 2, 'name' => 'b']]);
+			$this->fail('Every row has the keys of the first row.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_query_insert_columns', $e->getErrorCode());
+		}
+		$this->assertSame(3, QryTeam::query()->count());
+	}
 }
