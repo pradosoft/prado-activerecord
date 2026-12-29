@@ -130,6 +130,7 @@ class TActiveRecordHasOne extends TActiveRecordRelation
 				throw new TActiveRecordException('ar_belongs_to_multiple_result');
 			}
 			$source->setColumnValue($prop, $collections[$hash][0]);
+			$this->setInverseRecord($source, [$collections[$hash][0]]);
 		} else {
 			$source->setColumnValue($prop, null);
 		}

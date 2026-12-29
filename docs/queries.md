@@ -326,6 +326,40 @@ $totals = PlayerRecord::query()
 - Several `HAVING` conditions join with `AND`.
 - A query with a group or a select list returns `rows()`, `count()`, and `exists()`. `count()` counts the groups. `all()`, `one()`, and the single aggregates throw `ar_query_rows_only`.
 
+### Rows as objects
+
+`rowsInto()` runs the query as `rows()` does and returns an object of a class for each row. The class is any class; it does not extend `TActiveRecord`.
+
+```php
+final class PlayerSummary
+{
+    public function __construct(
+        public readonly string $name,
+        public readonly int $score,
+        public readonly ?string $team_name = null,
+    ) {
+    }
+}
+
+$list = PlayerRecord::query()
+    ->leftJoin('team')
+    ->select('name', 'score', 'team.name')
+    ->rowsInto(PlayerSummary::class);
+```
+
+| Rule | Detail |
+|---|---|
+| Name | the key of the row value, with `_` for the dot of a joined column: `team.name` is `team_name`; an aggregate uses its alias |
+| Class with constructor parameters | each value goes to the parameter of its name |
+| Class without | each value goes to the public property of its name |
+| Type `int`, `float`, `bool`, `string` | the driver's value is converted, as for a record property |
+| Type of a backed enum | the case of the value |
+| Type `DateTimeImmutable`, `DateTime`, `DateTimeInterface` | an object of the text, or of the Unix time when the value is an integer |
+| A value without a parameter or public property | `ar_query_projection_unknown` |
+| A required parameter without a value | `ar_query_projection_missing` |
+
+A null value is passed as it is, so a parameter that can receive one is nullable. The casts of the record class do not apply; the types of the class decide.
+
 ---
 
 ## Eager Loading

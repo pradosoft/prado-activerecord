@@ -9,6 +9,7 @@ use Prado\Data\ActiveRecord\TActiveRecordQuery;
 use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
 use Prado\Test\Unit\Data\ActiveRecord\Records\RelPlayerRecord;
 use Prado\Test\Unit\Data\ActiveRecord\Records\RelPlayerSkillRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\RelPlayerSummary;
 use Prado\Test\Unit\Data\ActiveRecord\Records\RelProfileRecord;
 use Prado\Test\Unit\Data\ActiveRecord\Records\RelSkillRecord;
 use Prado\Test\Unit\Data\ActiveRecord\Records\RelTeamRecord;
@@ -475,6 +476,20 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 
 		$eager = RelTeamRecord::query()->where('team_id', 1)->with('skills')->one();
 		$this->assertSame(['pass', 'shoot'], $this->sorted($eager->skills, 'skill_name'));
+	}
+
+	public function test_rows_into_builds_typed_objects_from_the_values_of_the_driver()
+	{
+		$list = RelPlayerRecord::query()
+			->leftJoin('team')
+			->select('player_name', 'score', 'is_active', 'team.team_name')
+			->orderBy('player_id')
+			->rowsInto(RelPlayerSummary::class);
+
+		$this->assertCount(4, $list);
+		$this->assertSame(['ann', 10, true, 'reds'], [$list[0]->player_name, $list[0]->score, $list[0]->is_active, $list[0]->team_team_name]);
+		$this->assertSame(['ben', 20, false, 'reds'], [$list[1]->player_name, $list[1]->score, $list[1]->is_active, $list[1]->team_team_name]);
+		$this->assertSame(['dan', null, true, null], [$list[3]->player_name, $list[3]->score, $list[3]->is_active, $list[3]->team_team_name]);
 	}
 
 	public function test_session_gives_one_object_per_row()

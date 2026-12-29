@@ -37,6 +37,13 @@ namespace Prado\Data\ActiveRecord\Attributes;
  *
  * A relation attribute replaces a `$RELATIONS` entry of the same property name.
  *
+ * `inverse` names the relation of the related class that points back. A load sets
+ * it on the related records, so `$player->team` runs no query:
+ * ```php
+ * #[THasMany(PlayerRecord::class, 'team_id', inverse: 'team')]
+ * public array $players;
+ * ```
+ *
  * `cascade: true` saves the related records of the property with the record:
  * ```php
  * #[THasMany(PlayerRecord::class, 'team_id', cascade: true)]
@@ -56,13 +63,17 @@ abstract class TRecordRelation
 	 * @param array $parameters the parameters of the condition.
 	 * @param bool $cascade true to save the related records of the property when the
 	 *   record is saved ({@see \Prado\Data\ActiveRecord\TActiveRecord::save()}).
+	 * @param ?string $inverse the relation of the related class that points back at this
+	 *   record. A load of a `HAS_MANY` or `HAS_ONE` relation sets it on every related
+	 *   record to the record that owns them, without a query.
 	 */
 	public function __construct(
 		private readonly string $recordClass,
 		private readonly ?string $key = null,
 		private readonly ?string $condition = null,
 		private readonly array $parameters = [],
-		private readonly bool $cascade = false
+		private readonly bool $cascade = false,
+		private readonly ?string $inverse = null
 	) {
 	}
 
@@ -72,6 +83,14 @@ abstract class TRecordRelation
 	public function getCascade(): bool
 	{
 		return $this->cascade;
+	}
+
+	/**
+	 * @return ?string the relation of the related class that points back at this record.
+	 */
+	public function getInverse(): ?string
+	{
+		return $this->inverse;
 	}
 
 	/**
@@ -118,6 +137,9 @@ abstract class TRecordRelation
 	 */
 	public function toRelationArray(): array
 	{
+		if ($this->getInverse() !== null) {
+			return [$this->getType(), $this->getRecordClass(), $this->getKey(), $this->getCondition(), $this->getParameters(), $this->getInverse()];
+		}
 		$relation = [$this->getType(), $this->getRecordClass()];
 		if ($this->getCondition() !== null) {
 			$relation[] = $this->getKey();

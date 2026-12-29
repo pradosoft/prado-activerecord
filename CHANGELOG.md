@@ -42,6 +42,11 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - `#[TRecordEventHandler('OnSaving')]` marks a public or protected method of a record class as a handler of a record event. The record calls it with the event parameter before the attached handlers, parent class methods first. The attribute repeats for several events.
 - `TActiveRecord::saveOrFail()` saves the record and throws `ar_save_failed` when `save()` returns false; it returns the record.
 - `TActiveRecord::getIsLazyRelation()` is public.
+- Inverse relations. `inverse: 'team'` on a `THasMany` or `THasOne` attribute, or a sixth element in a `$RELATIONS` entry, names the relation of the related class that points back. A load sets it on every related record to the record that owns them, so reading it runs no query.
+- `#[TRecordUuid]` sets a string property to a new UUID on insert when it is null: version 4, or version 7 with `version: 7`. `TActiveRecord::generateUuid()` returns one, and a record class overrides `createRecordUuid()`.
+- `#[TRecordCreatedBy]` and `#[TRecordUpdatedBy]` set a property to the identity of the current user, on insert and on a write of another column. `TActiveRecordManager::setUserIdProvider()` takes the function that names the user; without one the name of the application user is used. A record class overrides `getRecordUserId()`.
+- `TActiveRecordQuery::rowsInto(PlayerSummary::class)` returns an object of any class for each row of `rows()`, through constructor parameters or public properties of the names of the row values, with scalar, backed enum, and date types converted.
+- `TActiveRecord::convertScalarValue()` is public.
 - `docs/upgrading.md`, the guide from 1.x to 2.0: changed behavior with the setting that restores each 1.x result, what to search for in an application, and the order to adopt the new features.
 
 ### Changed

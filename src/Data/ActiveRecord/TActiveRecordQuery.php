@@ -812,6 +812,101 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Runs the query and returns an object of a class for each row of {@see rows()}.
+	 * ```php
+	 * final class PlayerSummary
+	 * {
+	 *     public function __construct(public readonly string $name, public readonly int $score, public readonly ?string $team_name = null)
+	 *     {
+	 *     }
+	 * }
+	 *
+	 * $list = PlayerRecord::query()->leftJoin('team')->select('name', 'score', 'team.name')->rowsInto(PlayerSummary::class);
+	 * ```
+	 *
+	 * | Rule | Detail |
+	 * |---|---|
+	 * | Name | the key of the row value, with `_` for the dot of a joined column: `team.name` is `team_name` |
+	 * | Class with constructor parameters | each value goes to the parameter of its name |
+	 * | Class without | each value goes to the public property of its name |
+	 * | Type `int`, `float`, `bool`, `string` | the driver's value is converted, as for a record property |
+	 * | Type of a backed enum | the case of the value |
+	 * | Type `DateTimeImmutable`, `DateTime`, `DateTimeInterface` | an object of the text, or of the Unix time when the value is an integer |
+	 * | A value without a parameter or public property | `ar_query_projection_unknown` |
+	 * | A required parameter without a value | `ar_query_projection_missing` |
+	 * @template TObject of object
+	 * @param class-string<TObject> $class the class of the objects.
+	 * @return TObject[] one object per row.
+	 */
+	public function rowsInto(string $class): array
+	{
+		$reflection = new \ReflectionClass($class);
+		$parameters = [];
+		foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
+			$parameters[$parameter->getName()] = $parameter;
+		}
+		$objects = [];
+		foreach ($this->rows() as $row) {
+			$values = [];
+			foreach ($row as $key => $value) {
+				$name = str_replace('.', '_', (string) $key);
+				if (count($parameters) > 0) {
+					if (!isset($parameters[$name])) {
+						throw new TActiveRecordException('ar_query_projection_unknown', (string) $key, $class, $name);
+					}
+					$type = $parameters[$name]->getType();
+				} else {
+					if (!$reflection->hasProperty($name) || !$reflection->getProperty($name)->isPublic() || $reflection->getProperty($name)->isStatic()) {
+						throw new TActiveRecordException('ar_query_projection_unknown', (string) $key, $class, $name);
+					}
+					$type = $reflection->getProperty($name)->getType();
+				}
+				$values[$name] = $this->convertProjectionValue($value, $type);
+			}
+			if (count($parameters) > 0) {
+				foreach ($parameters as $name => $parameter) {
+					if (!array_key_exists($name, $values) && !$parameter->isOptional()) {
+						throw new TActiveRecordException('ar_query_projection_missing', $name, $class);
+					}
+				}
+				$objects[] = $reflection->newInstanceArgs($values);
+			} else {
+				$object = $reflection->newInstance();
+				foreach ($values as $name => $value) {
+					$object->$name = $value;
+				}
+				$objects[] = $object;
+			}
+		}
+		return $objects;
+	}
+
+	/**
+	 * @param mixed $value a value of a row.
+	 * @param ?\ReflectionType $type the declared type of the parameter or property that takes it.
+	 * @return mixed the value in the declared type, or as it is when the type names no conversion.
+	 */
+	private function convertProjectionValue(mixed $value, ?\ReflectionType $type): mixed
+	{
+		if ($value === null || !$type instanceof \ReflectionNamedType) {
+			return $value;
+		}
+		$name = $type->getName();
+		if (in_array($name, ['int', 'float', 'bool', 'string'], true)) {
+			return TActiveRecord::convertScalarValue($value, $name);
+		}
+		if (is_a($name, \BackedEnum::class, true) && is_scalar($value)) {
+			$backing = (new \ReflectionEnum($name))->getBackingType();
+			return $name::from(TActiveRecord::convertScalarValue($value, $backing instanceof \ReflectionNamedType ? $backing->getName() : 'string'));
+		}
+		if (is_a($name, \DateTimeInterface::class, true) && (is_string($value) || is_int($value))) {
+			$class = $name === \DateTime::class ? \DateTime::class : \DateTimeImmutable::class;
+			return is_int($value) ? (new $class())->setTimestamp($value) : new $class($value);
+		}
+		return $value;
+	}
+
+	/**
 	 * Runs the query for its first row.
 	 * @return ?T the first matching record, with the relations of {@see with()} loaded; null when none matches.
 	 */
@@ -977,6 +1072,10 @@ class TActiveRecordQuery
 		if ($updated !== null && !$this->getIsColumnNamed($updated, array_map('strval', array_keys($values)))) {
 			$values[$updated] = $finder->createRecordTimestamp($updated);
 		}
+		$updatedBy = $finder::getRecordDefinition()->getUpdatedByProperty();
+		if ($updatedBy !== null && ($user = $finder->getRecordUserId()) !== null && !$this->getIsColumnNamed($updatedBy, array_map('strval', array_keys($values)))) {
+			$values[$updatedBy] = $user;
+		}
 		$parameters = $this->getParameters();
 		$sets = [];
 		$index = 0;
@@ -1023,6 +1122,7 @@ class TActiveRecordQuery
 		$names = null;
 		$columns = [];
 		$stamps = [];
+		$uuids = [];
 		$data = [];
 		foreach ($rows as $row) {
 			if ($names === null) {
@@ -1037,6 +1137,18 @@ class TActiveRecordQuery
 						$columns[] = $this->getWriteColumnSql($property);
 					}
 				}
+				foreach ([$definition->getCreatedByProperty(), $definition->getUpdatedByProperty()] as $property) {
+					if ($property !== null && count($names) > 0 && ($user = $finder->getRecordUserId()) !== null && !$this->getIsColumnNamed($property, $names)) {
+						$stamps[$property] = $user;
+						$columns[] = $this->getWriteColumnSql($property);
+					}
+				}
+				foreach (array_keys($definition->getUuidProperties()) as $property) {
+					if (count($names) > 0 && !$this->getIsColumnNamed($property, $names)) {
+						$uuids[] = $property;
+						$columns[] = $this->getWriteColumnSql($property);
+					}
+				}
 			}
 			if (count($row) === 0 || array_map('strval', array_keys($row)) !== $names) {
 				throw new TActiveRecordException('ar_query_insert_columns', $finder::class, implode(', ', $names));
@@ -1044,6 +1156,9 @@ class TActiveRecordQuery
 			$values = [];
 			foreach ($row + $stamps as $name => $value) {
 				$values[] = $this->getDatabaseValue((string) $name, $value);
+			}
+			foreach ($uuids as $property) {
+				$values[] = $finder->createRecordUuid($property);
 			}
 			$data[] = $values;
 		}

@@ -82,7 +82,7 @@ src/
 │   ├── TActiveRecordLazyLoading.php  — enum: Batch | Single | Log | Exception
 │   ├── TActiveRecordQuery.php        — fluent query: where forms, orderBy, limit, with(), all/one/count/aggregates/delete, toCriteria
 │   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
-│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany
+│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany, THasManyThrough; TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy, TRecordEventHandler
 │   ├── Casts/                        — IRecordCast and TEnumCast, TDateTimeCast, TJsonCast: database value ↔ property value
 │   ├── TActiveRecordChangeEventParameter.php — OnSaving/OnInsert/OnUpdate/OnDelete parameter (IsValid)
 │   ├── TActiveRecordSavedEventParameter.php — OnInserted/OnUpdated/OnSaved parameter (Operation, ModifiedPropertyNames)

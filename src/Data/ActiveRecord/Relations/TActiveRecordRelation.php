@@ -586,6 +586,31 @@ abstract class TActiveRecordRelation
 		$hash = $this->getObjectHash($source, $properties);
 		$prop = $this->getContext()->getProperty();
 		$source->$prop = $collections[$hash] ?? [];
+		$this->setInverseRecord($source, $collections[$hash] ?? []);
+	}
+
+	/**
+	 * Sets the inverse relation of loaded related records to the record that owns
+	 * them ({@see TActiveRecordRelationContext::getInverse()}).
+	 * @param TActiveRecord $source the record whose relation was loaded.
+	 * @param iterable $related the related records.
+	 * @throws TActiveRecordException when the related class declares no such relation (`ar_relation_inverse_unknown`).
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function setInverseRecord($source, iterable $related): void
+	{
+		if (($inverse = $this->getContext()->getInverse()) === null) {
+			return;
+		}
+		foreach ($related as $record) {
+			if (!$record instanceof TActiveRecord) {
+				continue;
+			}
+			if (($definition = $record->getRecordRelation($inverse)) === null) {
+				throw new TActiveRecordException('ar_relation_inverse_unknown', $this->getContext()->getProperty(), $this->getSourceRecord()::class, $inverse, $record::class);
+			}
+			$record->{$definition[0]} = $source;
+		}
 	}
 
 	/**

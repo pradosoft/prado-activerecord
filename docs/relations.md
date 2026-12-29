@@ -247,6 +247,29 @@ foreach ($teams as $team) {
 
 `Log` and `Exception` find the places where a relation should be loaded with `with()`. A record that was read alone loads its relation in every mode.
 
+### Inverse relations
+
+`inverse` on a `HAS_MANY` or `HAS_ONE` relation names the relation of the related class that points back. A load sets it on every related record to the record that owns them, so reading it runs no query. It is new in 2.0.
+
+```php
+class TeamRecord extends TActiveRecord
+{
+    #[THasMany(PlayerRecord::class, 'team_id', inverse: 'team')]
+    public array $players;
+}
+
+$team->players[0]->team === $team;    // true, without a query
+```
+
+The `$RELATIONS` form takes the name as the sixth element: `[self::HAS_MANY, PlayerRecord::class, 'team_id', null, [], 'team']`.
+
+| Rule | Detail |
+|---|---|
+| Set by | a lazy read, a batch read, `with<Property>()`, and `with()` |
+| Not set by | a relation query such as `$team->players()->all()` |
+| Relation types | `HAS_MANY` and `HAS_ONE`; any other throws `ar_relation_inverse_type` when the class is first used |
+| A name the related class does not declare | `ar_relation_inverse_unknown` when the relation loads |
+
 ---
 
 ## Self-Referencing Relations

@@ -46,9 +46,11 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
 | `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
 | `TRecordCreatedAt`, `TRecordUpdatedAt` | public property | none | none; see [Timestamps and Soft Delete](timestamps.md) |
+| `TRecordUuid` | public property | `version` (4 or 7) | none; see [UUIDs and the Current User](timestamps.md#uuids-and-the-current-user) |
+| `TRecordCreatedBy`, `TRecordUpdatedBy` | public property | none | none; see [UUIDs and the Current User](timestamps.md#uuids-and-the-current-user) |
 | `TRecordDeletedAt` | public property | none | none; the class soft-deletes, see [Timestamps and Soft Delete](timestamps.md#soft-delete) |
-| `THasMany` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_MANY` |
-| `THasOne` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_ONE` |
+| `THasMany` | public property | record class, foreign key, condition, parameters, `cascade`, `inverse` | `$RELATIONS` entry with `HAS_MANY` |
+| `THasOne` | public property | record class, foreign key, condition, parameters, `cascade`, `inverse` | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `BELONGS_TO` |
 | `TManyToMany` | public property | record class, association table, condition, parameters, `cascade` | `$RELATIONS` entry with `MANY_TO_MANY` |
 | `THasManyThrough` | public property | record class, path of relation names | `$RELATIONS` entry with `HAS_MANY_THROUGH`; see [Relations Through Other Relations](relations.md#relations-through-other-relations) |

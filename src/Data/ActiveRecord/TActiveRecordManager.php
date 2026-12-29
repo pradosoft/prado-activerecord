@@ -68,6 +68,9 @@ class TActiveRecordManager extends \Prado\TComponent
 
 	private ?TActiveRecordSession $_session = null;
 
+	/** @var ?callable */
+	private $_userIdProvider;
+
 	/**
 	 * @return ICache application cache.
 	 */
@@ -170,6 +173,53 @@ class TActiveRecordManager extends \Prado\TComponent
 	public function setInvalidFinderResult($value)
 	{
 		$this->_invalidFinderResult = TPropertyValue::ensureEnum($value, \Prado\Data\ActiveRecord\TActiveRecordInvalidFinderResult::class);
+	}
+
+	/**
+	 * @return ?callable the function that returns the identity of the current user.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getUserIdProvider(): ?callable
+	{
+		return $this->_userIdProvider;
+	}
+
+	/**
+	 * Sets the function that names the current user for the properties with
+	 * {@see Attributes\TRecordCreatedBy} and {@see Attributes\TRecordUpdatedBy}.
+	 * ```php
+	 * TActiveRecordManager::getInstance()->setUserIdProvider(fn () => $session['user_id'] ?? null);
+	 * ```
+	 * @param ?callable $value a function without arguments that returns the identity or
+	 *   null; null restores the application user.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setUserIdProvider(?callable $value): void
+	{
+		$this->_userIdProvider = $value;
+	}
+
+	/**
+	 * Returns the identity of the current user.
+	 *
+	 * | Source | Identity |
+	 * |---|---|
+	 * | {@see setUserIdProvider()} was given a function | what the function returns |
+	 * | the application has a user who is not a guest | the name of the user |
+	 * | any other | null |
+	 * @return mixed the identity, or null when there is no user.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getCurrentUserId(): mixed
+	{
+		if (($provider = $this->getUserIdProvider()) !== null) {
+			return $provider();
+		}
+		$user = Prado::getApplication()?->getUser();
+		if ($user instanceof \Prado\Security\IUser && !$user->getIsGuest()) {
+			return $user->getName();
+		}
+		return null;
 	}
 
 	/**

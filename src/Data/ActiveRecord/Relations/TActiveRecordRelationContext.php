@@ -133,6 +133,16 @@ class TActiveRecordRelationContext
 	}
 
 	/**
+	 * @return ?string the relation of the related class that points back at the source
+	 *   record: the sixth element of a `$RELATIONS` entry, or `inverse` of a relation attribute.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getInverse(): ?string
+	{
+		return isset($this->_relation[5]) && $this->_relation[5] !== '' ? (string) $this->_relation[5] : null;
+	}
+
+	/**
 	 * @return bool true if the 3rd element of an TActiveRecord::$RELATION entry is set.
 	 * @since 3.1.2
 	 */

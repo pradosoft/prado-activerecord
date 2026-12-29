@@ -1337,6 +1337,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * |---|---|---|
 	 * | insert | TRecordCreatedAt, TRecordUpdatedAt | it is null |
 	 * | update | TRecordUpdatedAt | another column property is modified and this one is not |
+	 * | insert | TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy | it is null |
+	 * | update | TRecordUpdatedBy | as TRecordUpdatedAt |
 	 * @param bool $insert true before an insert, false before an update.
 	 */
 	private function applyRecordTimestamps(bool $insert): void
@@ -1349,18 +1351,98 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 					$this->$property = $this->createRecordTimestamp($property);
 				}
 			}
+			foreach ($definition->getUuidProperties() as $property => $version) {
+				if ($this->getRecordPropertyValue($property) === null) {
+					$this->$property = $this->createRecordUuid($property);
+				}
+			}
+			foreach ([$definition->getCreatedByProperty(), $definition->getUpdatedByProperty()] as $property) {
+				if ($property !== null && $this->getRecordPropertyValue($property) === null) {
+					$this->setRecordUser($property);
+				}
+			}
 			return;
 		}
-		if ($updated === null) {
+		$updatedBy = $definition->getUpdatedByProperty();
+		$modified = $this->getRecordSnapshot() !== null ? $this->getModifiedPropertyNames() : null;
+		// The time and the user are not a reason to write: one of the other columns is modified.
+		$written = $modified === null ? null : array_diff($modified, [$updated, $updatedBy]);
+		if ($written !== null && count($written) === 0) {
 			return;
 		}
-		if ($this->getRecordSnapshot() !== null) {
-			$modified = $this->getModifiedPropertyNames();
-			if (count($modified) === 0 || in_array($updated, $modified, true)) {
-				return;
+		if ($updated !== null && ($modified === null || !in_array($updated, $modified, true))) {
+			$this->$updated = $this->createRecordTimestamp($updated);
+		}
+		if ($updatedBy !== null && ($modified === null || !in_array($updatedBy, $modified, true))) {
+			$this->setRecordUser($updatedBy);
+		}
+	}
+
+	/**
+	 * Returns a new value for a property with {@see Attributes\TRecordUuid}. A record
+	 * class overrides it to change the form.
+	 * @param string $property the property name.
+	 * @return string the UUID in lower case, as 36 characters.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function createRecordUuid(string $property): string
+	{
+		return self::generateUuid(static::getRecordDefinition()->getUuidProperties()[$property] ?? 4);
+	}
+
+	/**
+	 * Generates a UUID as RFC 9562 defines it.
+	 *
+	 * | Version | Content |
+	 * |---|---|
+	 * | 4 | 122 random bits |
+	 * | 7 | the Unix time in milliseconds in the first 48 bits, then 74 random bits |
+	 * @param int $version 4 or 7.
+	 * @return string the UUID in lower case, as 36 characters.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public static function generateUuid(int $version = 4): string
+	{
+		$bytes = random_bytes(16);
+		if ($version === 7) {
+			$time = (int) floor(microtime(true) * 1000);
+			for ($i = 5; $i >= 0; $i--) {
+				$bytes[$i] = chr($time & 0xff);
+				$time >>= 8;
 			}
 		}
-		$this->$updated = $this->createRecordTimestamp($updated);
+		$bytes[6] = chr((ord($bytes[6]) & 0x0f) | ($version === 7 ? 0x70 : 0x40));
+		$bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+		$hex = bin2hex($bytes);
+		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+	}
+
+	/**
+	 * Returns the identity that the properties with {@see Attributes\TRecordCreatedBy}
+	 * and {@see Attributes\TRecordUpdatedBy} take. A record class overrides it to name
+	 * the user in another way.
+	 * @return mixed the identity of the current user, or null when there is none.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getRecordUserId(): mixed
+	{
+		return self::getRecordManager()->getCurrentUserId();
+	}
+
+	/**
+	 * Sets a property to the identity of the current user, in the declared scalar
+	 * type of the property. Without a user the property keeps its value.
+	 * @param string $property the property name.
+	 */
+	private function setRecordUser(string $property): void
+	{
+		if (($user = $this->getRecordUserId()) === null) {
+			return;
+		}
+		if (isset(self::$_scalarTypes[$this::class][$property])) {
+			$user = self::convertScalarValue($user, self::$_scalarTypes[$this::class][$property]);
+		}
+		$this->$property = $user;
 	}
 
 	/**
@@ -2265,7 +2347,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * @return mixed the value in the declared type, or the value as given.
 	 * @since 2.0.0 of prado-activerecord
 	 */
-	protected static function convertScalarValue(mixed $value, string $type): mixed
+	public static function convertScalarValue(mixed $value, string $type): mixed
 	{
 		switch ($type) {
 			case 'int':

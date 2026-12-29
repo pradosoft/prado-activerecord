@@ -133,6 +133,46 @@ $all = ArticleRecord::finder()->findAll($criteria);
 
 ---
 
+## UUIDs and the Current User
+
+Three more attributes set a property before a write. They are new in 2.0.
+
+```php
+class ArticleRecord extends TActiveRecord
+{
+    #[TRecordUuid]
+    public ?string $id = null;
+
+    #[TRecordUuid(version: 7)]
+    public ?string $public_id = null;
+
+    #[TRecordCreatedBy]
+    public ?string $created_by = null;
+
+    #[TRecordUpdatedBy]
+    public ?string $updated_by = null;
+}
+```
+
+| Attribute | Insert | Update |
+|---|---|---|
+| `TRecordUuid` | a new UUID when the property is null | unchanged |
+| `TRecordCreatedBy` | the current user when the property is null | unchanged |
+| `TRecordUpdatedBy` | the current user when the property is null | the current user when another column is modified and this one is not |
+
+- A UUID is 36 characters in lower case. Version 4 is random. Version 7 starts with the Unix time in milliseconds, so new values sort after older ones, which keeps an index on the column compact. Another version throws `ar_uuid_version`.
+- `TActiveRecord::generateUuid($version)` returns a UUID. A record class overrides `createRecordUuid($property)` to store another form.
+- The current user is what `TActiveRecordManager::getCurrentUserId()` returns: the result of the function given to `setUserIdProvider()`, else the name of the application user who is not a guest, else null. Without a user the properties keep their values.
+- The identity is converted to the declared `int` or `string` type of the property. A record class overrides `getRecordUserId()` to name the user in another way.
+- A class has one `TRecordCreatedBy` and one `TRecordUpdatedBy` property, and any number of `TRecordUuid` properties.
+- `insertOrIgnore()`, `upsert()`, and `TActiveRecordQuery::insert()` set the three as `save()` of a new record does. `insert()` gives each row its own UUID. `TActiveRecordQuery::update()` sets the `TRecordUpdatedBy` column unless the values name it.
+
+```php
+TActiveRecordManager::getInstance()->setUserIdProvider(fn () => Prado::getApplication()->getUser()->getUserId());
+```
+
+---
+
 [prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Timestamps and Soft Delete
 
 ## See Also

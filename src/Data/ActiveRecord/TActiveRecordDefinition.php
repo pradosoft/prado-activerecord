@@ -16,9 +16,12 @@ use Prado\Data\ActiveRecord\Attributes\TRecordColumn;
 use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
 use Prado\Data\ActiveRecord\Attributes\TRecordCreatedAt;
+use Prado\Data\ActiveRecord\Attributes\TRecordCreatedBy;
 use Prado\Data\ActiveRecord\Attributes\TRecordDeletedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordEventHandler;
 use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedAt;
+use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedBy;
+use Prado\Data\ActiveRecord\Attributes\TRecordUuid;
 use Prado\Data\ActiveRecord\Attributes\TRecordVersion;
 use Prado\Data\ActiveRecord\Casts\IRecordCast;
 use Prado\Data\ActiveRecord\Casts\TDateTimeCast;
@@ -69,6 +72,8 @@ class TActiveRecordDefinition
 	private array $_propertyNames = [];
 	/** @var array<string, string> */
 	private array $_scalarPropertyTypes = [];
+	/** @var array<string, int> property name => UUID version */
+	private array $_uuidProperties = [];
 	/** @var array<string, string[]> lower case event name => method names */
 	private array $_eventHandlers = [];
 	/** @var array<string, string> */
@@ -141,7 +146,14 @@ class TActiveRecordDefinition
 				}
 				$this->_versionProperty = $name;
 			}
-			foreach ([TRecordCreatedAt::class, TRecordUpdatedAt::class, TRecordDeletedAt::class] as $attributeClass) {
+			foreach ($property->getAttributes(TRecordUuid::class) as $attribute) {
+				$version = $attribute->newInstance()->getVersion();
+				if ($version !== 4 && $version !== 7) {
+					throw new TActiveRecordConfigurationException('ar_uuid_version', $className, $name, $version);
+				}
+				$this->_uuidProperties[$name] = $version;
+			}
+			foreach ([TRecordCreatedAt::class, TRecordUpdatedAt::class, TRecordDeletedAt::class, TRecordCreatedBy::class, TRecordUpdatedBy::class] as $attributeClass) {
 				if (count($property->getAttributes($attributeClass)) > 0) {
 					if (isset($this->_timeProperties[$attributeClass])) {
 						throw new TActiveRecordConfigurationException('ar_time_property_multiple', $className, substr((string) strrchr($attributeClass, '\\'), 1), $this->_timeProperties[$attributeClass], $name);
@@ -203,6 +215,11 @@ class TActiveRecordDefinition
 		}
 		foreach ($attributeRelations as $key => $relation) {
 			$this->_relations[$key] = $relation;
+		}
+		foreach ($this->_relations as [$name, $relation]) {
+			if (isset($relation[5]) && $relation[5] !== '' && !in_array($relation[0] ?? null, [TActiveRecord::HAS_MANY, TActiveRecord::HAS_ONE], true)) {
+				throw new TActiveRecordConfigurationException('ar_relation_inverse_type', $name, $className);
+			}
 		}
 	}
 
@@ -311,6 +328,30 @@ class TActiveRecordDefinition
 	public function getScalarPropertyTypes(): array
 	{
 		return $this->_scalarPropertyTypes;
+	}
+
+	/**
+	 * @return array<string, int> property name => UUID version, for the properties with {@see TRecordUuid}.
+	 */
+	public function getUuidProperties(): array
+	{
+		return $this->_uuidProperties;
+	}
+
+	/**
+	 * @return ?string the property with {@see TRecordCreatedBy}.
+	 */
+	public function getCreatedByProperty(): ?string
+	{
+		return $this->_timeProperties[TRecordCreatedBy::class] ?? null;
+	}
+
+	/**
+	 * @return ?string the property with {@see TRecordUpdatedBy}.
+	 */
+	public function getUpdatedByProperty(): ?string
+	{
+		return $this->_timeProperties[TRecordUpdatedBy::class] ?? null;
 	}
 
 	/**
