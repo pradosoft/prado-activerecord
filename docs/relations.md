@@ -67,6 +67,7 @@ Relation names are looked up case-insensitively. The property that receives the 
 | `HAS_ONE` | In the related table, pointing at this table | one record, or `null` when none | `TActiveRecordHasOne` |
 | `BELONGS_TO` | In this table, pointing at the related table | one record, or `null` when none | `TActiveRecordBelongsTo` |
 | `MANY_TO_MANY` | In an association table, pointing at both tables | array of records; `[]` when none | `TActiveRecordHasManyAssociation` |
+| `HAS_MANY_THROUGH` (2.0) | None of its own; it follows a path of other relations | array of records; `[]` when none | `TActiveRecordHasManyThrough` |
 
 `HAS_ONE` and `BELONGS_TO` throw `TActiveRecordException` (`ar_belongs_to_multiple_result`) when the query returns more than one related row for a record.
 
@@ -404,6 +405,41 @@ A target is a record of the related class or its key value. A list holds several
 
 ---
 
+## Relations Through Other Relations
+
+A `HAS_MANY_THROUGH` relation reads the records that a path of relations reaches. The path names a relation of the class, then a relation of each class it reaches. It is new in 2.0.
+
+```php
+class CountryRecord extends TActiveRecord
+{
+    #[THasMany(UserRecord::class, 'country_id')]
+    public array $users;
+
+    // UserRecord declares the relation `posts`.
+    #[THasManyThrough(PostRecord::class, 'users.posts')]
+    public array $posts;
+}
+
+$country->posts;                                  // every post of the country's users
+CountryRecord::query()->with('posts')->all();     // two queries for any number of countries
+```
+
+The `$RELATIONS` form is `'posts' => [self::HAS_MANY_THROUGH, PostRecord::class, 'users.posts']`.
+
+| Behavior | Detail |
+|---|---|
+| Path | two or more relation names of any type, such as `'user.country.users'` |
+| Queries | one per relation of the path, for all the records of the result |
+| Records on the path | a relation that a record holds is used as it is; one that is not loaded is loaded into the record |
+| Result | a row that is reached twice appears once, in the order it is first reached |
+| Conditions | the conditions the relations of the path declare; the through relation takes none of its own |
+| Writes | none; `save()`, cascade, `linkRelation()`, and `syncRelation()` do not apply |
+| Queries over it | `$record->posts()`, `getRelationQuery()`, `join()`, `withCount()`, and a function in `with()` throw `ar_relation_through_query` |
+
+A path with fewer than two names throws `ar_relation_through_path`. A name that is no relation of the class it is read on throws `ar_relation_through_unknown`.
+
+---
+
 ## Relation Classes
 
 All classes live in `Prado\Data\ActiveRecord\Relations`.
@@ -416,6 +452,7 @@ All classes live in `Prado\Data\ActiveRecord\Relations`.
 | `TActiveRecordHasOne` | `HAS_ONE`. |
 | `TActiveRecordBelongsTo` | `BELONGS_TO`. |
 | `TActiveRecordHasManyAssociation` | `MANY_TO_MANY`. Builds the `INNER JOIN` query and maintains the association table. |
+| `TActiveRecordHasManyThrough` | `HAS_MANY_THROUGH`. Loads each relation of the path for the whole result and collects the records at its end. |
 
 `TActiveRecord` exposes the relation table through `getRecordRelation($name)`, `getRecordRelations()`, and `hasRecordRelation($name)`.
 

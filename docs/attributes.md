@@ -51,6 +51,8 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `THasOne` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `BELONGS_TO` |
 | `TManyToMany` | public property | record class, association table, condition, parameters, `cascade` | `$RELATIONS` entry with `MANY_TO_MANY` |
+| `THasManyThrough` | public property | record class, path of relation names | `$RELATIONS` entry with `HAS_MANY_THROUGH`; see [Relations Through Other Relations](relations.md#relations-through-other-relations) |
+| `TRecordEventHandler` | method, repeatable | event name | an override of `onSaving()` and the other event methods; see [Events](events.md#handler-methods-by-attribute) |
 
 Every argument after the record class is optional. The foreign key and association table arguments take the same strings as the third element of a `$RELATIONS` entry (see [Relations](relations.md)).
 

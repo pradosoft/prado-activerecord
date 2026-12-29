@@ -17,6 +17,7 @@ use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
 use Prado\Data\ActiveRecord\Attributes\TRecordCreatedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordDeletedAt;
+use Prado\Data\ActiveRecord\Attributes\TRecordEventHandler;
 use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordVersion;
 use Prado\Data\ActiveRecord\Casts\IRecordCast;
@@ -68,6 +69,8 @@ class TActiveRecordDefinition
 	private array $_propertyNames = [];
 	/** @var array<string, string> */
 	private array $_scalarPropertyTypes = [];
+	/** @var array<string, string[]> lower case event name => method names */
+	private array $_eventHandlers = [];
 	/** @var array<string, string> */
 	private array $_columnMapping = [];
 	/** @var array<string, array{0: string, 1: array}> */
@@ -164,6 +167,33 @@ class TActiveRecordDefinition
 		}
 		foreach ($attributeColumns as $column => $name) {
 			$this->_columnMapping[$column] = $name;
+		}
+		$events = array_change_key_case(array_combine(TRecordEventHandler::EVENTS, TRecordEventHandler::EVENTS));
+		$methods = [];
+		foreach ($class->getMethods() as $method) {
+			$attributes = $method->getAttributes(TRecordEventHandler::class);
+			if (count($attributes) === 0) {
+				continue;
+			}
+			if ($method->isStatic() || $method->isPrivate() || $method->isAbstract()) {
+				throw new TActiveRecordConfigurationException('ar_event_handler_method', $className, $method->getName());
+			}
+			// The methods of a parent class come first.
+			$depth = 0;
+			for ($parent = $method->getDeclaringClass(); $parent = $parent->getParentClass();) {
+				$depth++;
+			}
+			foreach ($attributes as $attribute) {
+				$event = strtolower($attribute->newInstance()->getEvent());
+				if (!isset($events[$event])) {
+					throw new TActiveRecordConfigurationException('ar_event_handler_unknown', $className, $method->getName(), $attribute->newInstance()->getEvent(), implode(', ', TRecordEventHandler::EVENTS));
+				}
+				$methods[$event][] = [$depth, count($methods[$event] ?? []), $method->getName()];
+			}
+		}
+		foreach ($methods as $event => $list) {
+			usort($list, fn ($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+			$this->_eventHandlers[$event] = array_column($list, 2);
 		}
 		foreach ($class->getStaticPropertyValue('COLUMN_MAPPING') as $column => $name) {
 			$this->_columnMapping[strtolower($column)] = $name;
@@ -281,6 +311,15 @@ class TActiveRecordDefinition
 	public function getScalarPropertyTypes(): array
 	{
 		return $this->_scalarPropertyTypes;
+	}
+
+	/**
+	 * @return array<string, string[]> lower case event name => the methods that
+	 *   {@see TRecordEventHandler} marks for the event, in the order they are called.
+	 */
+	public function getEventHandlers(): array
+	{
+		return $this->_eventHandlers;
 	}
 
 	/**

@@ -205,6 +205,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	public const HAS_ONE = 'HAS_ONE';
 	public const HAS_MANY = 'HAS_MANY';
 	public const MANY_TO_MANY = 'MANY_TO_MANY';
+	/** @since 2.0.0 of prado-activerecord */
+	public const HAS_MANY_THROUGH = 'HAS_MANY_THROUGH';
 
 	public const STATE_NEW = 0;
 	public const STATE_LOADED = 1;
@@ -273,6 +275,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 
 	/** @var array<string, array<string, string>> record class => property name => declared scalar type. */
 	private static array $_scalarTypes = [];
+
+	/** @var array<string, array<string, string[]>> record class => lower case event name => handler methods. */
+	private static array $_eventMethods = [];
+
+	/** @var array<string, int> lower case relation name => number of related rows, set by a query with withCount(). */
+	private array $_relationCounts = [];
 
 	/** @var array<string, string[]> record class => the names of its column properties. */
 	private static array $_viewColumnNames = [];
@@ -506,7 +514,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 *   without a default value.
 	 * @since 2.0.0 of prado-activerecord
 	 */
-	protected function getIsLazyRelation(string $name): bool
+	public function getIsLazyRelation(string $name): bool
 	{
 		if ($this->canGetProperty($name)) {
 			return false;
@@ -569,6 +577,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			self::$_columnMapping[$className] = static::getRecordDefinition()->getColumnMapping();
 			self::$_casts[$className] = static::getRecordDefinition()->getCasts();
 			self::$_scalarTypes[$className] = static::getRecordDefinition()->getScalarPropertyTypes();
+			self::$_eventMethods[$className] = static::getRecordDefinition()->getEventHandlers();
 		}
 	}
 
@@ -962,6 +971,54 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			throw new TActiveRecordException('ar_transaction_connection', static::class);
 		}
 		return self::getRecordManager()->getRecordGateway()->transaction($connection, $work, $retries);
+	}
+
+	/**
+	 * Saves the record and throws when it is not saved. {@see save()} returns false
+	 * when a handler of `OnSaving`, `OnInsert`, or `OnUpdate` stops the write, or when
+	 * the statement changes no row.
+	 * ```php
+	 * $order->saveOrFail();
+	 * ```
+	 * @throws TActiveRecordException when `save()` returns false (`ar_save_failed`).
+	 * @return $this
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function saveOrFail(): static
+	{
+		if (!$this->save()) {
+			throw new TActiveRecordException('ar_save_failed', $this::class);
+		}
+		return $this;
+	}
+
+	/**
+	 * Returns the number of related rows that a query counted for this record.
+	 * ```php
+	 * $teams = TeamRecord::query()->withCount('players')->all();
+	 * $teams[0]->getRelationCount('players');
+	 * ```
+	 * @param string $name the relation name, without regard to case.
+	 * @return ?int the count; null when no query counted the relation for this record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getRelationCount(string $name): ?int
+	{
+		return $this->_relationCounts[strtolower($name)] ?? null;
+	}
+
+	/**
+	 * @param string $name the relation name, without regard to case.
+	 * @param ?int $count the number of related rows; null forgets the count.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setRelationCount(string $name, ?int $count): void
+	{
+		if ($count === null) {
+			unset($this->_relationCounts[strtolower($name)]);
+		} else {
+			$this->_relationCounts[strtolower($name)] = $count;
+		}
 	}
 
 	/**
@@ -1504,7 +1561,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 			// A record class that does not override onLoaded() and has no handler skips the event.
 			$overrides = self::$_onLoadedOverride[$this::class]
 				??= (new \ReflectionMethod($this, 'onLoaded'))->getDeclaringClass()->getName() !== self::class;
-			if ($overrides || $this->hasEventHandler('OnLoaded') || self::finder(static::class)->hasEventHandler('OnLoaded')) {
+			if ($overrides || isset(self::$_eventMethods[$this::class]['onloaded']) || $this->hasEventHandler('OnLoaded') || self::finder(static::class)->hasEventHandler('OnLoaded')) {
 				$this->onLoaded(new \Prado\TEventParameter());
 			}
 		}
@@ -2100,15 +2157,19 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * Raises a record event on the record, then on the finder of its class. The
-	 * record is the sender both times, so a handler on `RecordClass::finder()` serves
-	 * every record of the class.
+	 * Calls the methods of the record that {@see Attributes\TRecordEventHandler} marks
+	 * for the event, then raises the event on the record, then on the finder of its
+	 * class. The record is the sender both times, so a handler on
+	 * `RecordClass::finder()` serves every record of the class.
 	 * @param string $name the event name.
 	 * @param \Prado\TEventParameter $param the event parameter.
 	 * @since 2.0.0 of prado-activerecord
 	 */
 	protected function raiseRecordEvent(string $name, $param): void
 	{
+		foreach (self::$_eventMethods[$this::class][strtolower($name)] ?? [] as $method) {
+			$this->$method($param);
+		}
 		if ($this->hasEventHandler($name)) {
 			$this->raiseEvent($name, $this, $param);
 		}

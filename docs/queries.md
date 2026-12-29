@@ -346,6 +346,29 @@ $teams = TeamRecord::query()->with('players', 'sponsor')->all();
 - The function receives a `TActiveRecordQuery` of the related class that holds the condition the relation declares. Its conditions and ordering apply to the related query. Its limit and offset apply to the related rows of the whole result. A function on a path refines the last relation of the path.
 - A name the record class does not declare as a relation throws `ar_undefined_relation_prop`.
 
+### Counting related rows
+
+`withCount()` names relations whose related rows are counted for every record of the result, with one query per relation. `getRelationCount()` of a record returns the number.
+
+```php
+$teams = TeamRecord::query()->withCount('players')->all();
+$teams[0]->getRelationCount('players');    // 0 when the team has none
+
+TeamRecord::query()->withCount(['players' => fn ($q) => $q->where('players.active', true)])->all();
+```
+
+| Rule | Detail |
+|---|---|
+| Runs with | `all()`, `one()`, `chunk()`, and `each()`; `stream()` and `rows()` count nothing |
+| Counted rows | the rows the relation joins: its declared condition applies, and the deleted rows of a soft-deleting related class do not count |
+| Function | receives the count query, a query of the record class with the relation joined; a related column is named `relation.column` |
+| Queries | one per relation for each `TActiveRecordQuery::COUNT_KEY_SIZE` (500) records |
+| Related records | none are loaded; `with()` loads them |
+| `getRelationCount()` | the number; `null` when no query counted the relation for the record |
+
+- The record class needs a primary key (`ar_query_count_key`).
+- A relation to the table of the record class, and a `HAS_MANY_THROUGH` relation, cannot be counted. The first throws `ar_query_join_self`, the second `ar_relation_through_query`.
+
 ---
 
 ## Relations as Queries

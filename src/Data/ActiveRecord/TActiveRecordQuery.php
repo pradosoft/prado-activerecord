@@ -84,6 +84,9 @@ class TActiveRecordQuery
 	 */
 	public const IN_LIST_SIZE = 1000;
 
+	/** The number of records whose relation one query of {@see withCount()} counts. */
+	public const COUNT_KEY_SIZE = 500;
+
 	/**
 	 * The comparison operators {@see where()} accepts.
 	 */
@@ -113,6 +116,8 @@ class TActiveRecordQuery
 	private ?int $_offset = null;
 	/** @var array<string, ?Closure> relation path => the function that refines its query. */
 	private array $_with = [];
+	/** @var array<string, ?Closure> relation name => function that refines its count query */
+	private array $_withCount = [];
 	private int $_parameterIndex = 0;
 	/** @var array<string, array<string, string>> per record class, lower case column name => column name of its table. */
 	private array $_columnNames = [];
@@ -685,6 +690,50 @@ class TActiveRecordQuery
 	public function getWith(): array
 	{
 		return $this->_with;
+	}
+
+	/**
+	 * @return array<string, ?Closure> relation name => the function that refines its
+	 *   count query, or null, as {@see withCount()} collected them.
+	 */
+	public function getWithCount(): array
+	{
+		return $this->_withCount;
+	}
+
+	/**
+	 * Names relations whose related rows {@see all()}, {@see one()}, {@see chunk()},
+	 * and {@see each()} count for every record of their result. One query per relation
+	 * counts for all the records, and {@see TActiveRecord::getRelationCount()} returns
+	 * the number.
+	 * ```php
+	 * $teams = TeamRecord::query()->withCount('players')->all();
+	 * $teams[0]->getRelationCount('players');   // 0 when the team has none
+	 *
+	 * TeamRecord::query()->withCount(['players' => fn ($q) => $q->where('players.active', true)]);
+	 * ```
+	 *
+	 * | Rule | Detail |
+	 * |---|---|
+	 * | Counted rows | the rows the relation joins: its declared condition applies, and the deleted rows of a soft-deleting related class do not count |
+	 * | Function | receives the count query, a query of this class with the relation joined; name a related column as `relation.column` |
+	 * | Records | every record counts, also a deleted one that the query read |
+	 * | Not counted | a relation to the table of this class, and a {@see Attributes\THasManyThrough} relation; both throw |
+	 * @param array<int|string, Closure|string>|string ...$relations relation names, or arrays of them.
+	 * @return $this
+	 */
+	public function withCount(array|string ...$relations): static
+	{
+		foreach ($relations as $relation) {
+			foreach ((array) $relation as $name => $refine) {
+				if ($refine instanceof Closure) {
+					$this->_withCount[(string) $name] = $refine;
+				} else {
+					$this->_withCount[(string) $refine] ??= null;
+				}
+			}
+		}
+		return $this;
 	}
 
 	/**
@@ -1856,6 +1905,64 @@ class TActiveRecordQuery
 			$tree = $this->addRelationPath($tree, array_map('trim', explode('.', (string) $path)), $refine);
 		}
 		$this->loadRelationTree($this->getRecordFinder(), $records, $tree);
+		$this->loadRelationCounts($records);
+	}
+
+	/**
+	 * Counts the relations of {@see withCount()} for records, with one query per
+	 * relation and 500 records.
+	 * @param TActiveRecord[] $records the records of this query's class.
+	 * @throws TActiveRecordException when the table has no primary key (`ar_query_count_key`).
+	 */
+	protected function loadRelationCounts(array $records): void
+	{
+		if (count($this->_withCount) === 0 || count($records) === 0) {
+			return;
+		}
+		$finder = $this->getRecordFinder();
+		$primary = array_map('strval', array_values($this->getTableInfo()->getPrimaryKeys()));
+		if (count($primary) === 0) {
+			throw new TActiveRecordException('ar_query_count_key', $finder::class);
+		}
+		$hash = fn (array $values) => serialize(array_map('strval', $values));
+		foreach ($this->_withCount as $name => $refine) {
+			$counts = [];
+			foreach (array_chunk($records, self::COUNT_KEY_SIZE) as $chunk) {
+				$keys = [];
+				foreach ($chunk as $record) {
+					$values = array_map(fn ($column) => $record->getColumnValue($this->getColumnName($column)), $primary);
+					if (!in_array(null, $values, true)) {
+						$keys[$hash($values)] = $values;
+					}
+				}
+				if (count($keys) === 0) {
+					continue;
+				}
+				$query = new static($finder);
+				$query->withDeleted()->join($name)->select(...$primary)->groupBy(...$primary)->selectAggregate('COUNT', '*', 'arcount');
+				if (count($primary) === 1) {
+					$query->whereIn($primary[0], array_column($keys, 0));
+				} else {
+					$query->where(function (self $group) use ($keys, $primary) {
+						foreach ($keys as $values) {
+							$group->orWhere(array_combine($primary, $values));
+						}
+					});
+				}
+				if ($refine !== null) {
+					$refine($query);
+				}
+				foreach ($query->rows() as $row) {
+					$count = $row['arcount'];
+					unset($row['arcount']);
+					$counts[$hash(array_values($row))] = (int) $count;
+				}
+			}
+			foreach ($records as $record) {
+				$values = array_map(fn ($column) => $record->getColumnValue($this->getColumnName($column)), $primary);
+				$record->setRelationCount($name, $counts[$hash($values)] ?? 0);
+			}
+		}
 	}
 
 	/**
@@ -1894,6 +2001,9 @@ class TActiveRecordQuery
 			$definition = $finder->getRecordRelation($name);
 			$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $name, $definition[1] ?? null);
 			$criteria = null;
+			if ($definition !== null && $node['refine'] !== null && $context->getRelationType() === TActiveRecord::HAS_MANY_THROUGH) {
+				throw new TActiveRecordException('ar_relation_through_query', $name, $finder::class);
+			}
 			if ($definition !== null && $node['refine'] !== null) {
 				$query = new static($context->getForeignRecordFinder());
 				// The declared condition is parsed first: it can end with ORDER BY or LIMIT.

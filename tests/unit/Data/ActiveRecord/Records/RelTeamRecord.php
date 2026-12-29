@@ -3,6 +3,7 @@
 namespace Prado\Test\Unit\Data\ActiveRecord\Records;
 
 use Prado\Data\ActiveRecord\Attributes\THasMany;
+use Prado\Data\ActiveRecord\Attributes\THasManyThrough;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
 use Prado\Data\ActiveRecord\TActiveRecord;
 
@@ -23,4 +24,8 @@ class RelTeamRecord extends TActiveRecord
 	/** @var RelPlayerRecord[] */
 	#[THasMany(RelPlayerRecord::class, 'team_id', 'is_active = ?', [1])]
 	public array $activePlayers = [];
+
+	/** @var RelSkillRecord[] the skills of the team's players */
+	#[THasManyThrough(RelSkillRecord::class, 'players.skills')]
+	public array $skills;
 }

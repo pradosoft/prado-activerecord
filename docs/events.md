@@ -103,6 +103,47 @@ UserRecord::finder()->OnSaving[] = function ($record, $param) {
 - The handlers of the record run before the handlers of the finder. A handler that sets `IsValid` to `false` does not stop the handlers after it.
 - In version 1 the change events were raised on the record only.
 
+### Handler methods by attribute
+
+`#[TRecordEventHandler]` marks a method of the record class as a handler of a record event. It is new in 2.0. The record calls the method with the event parameter, before the handlers attached to the record and to the finder.
+
+```php
+use Prado\Data\ActiveRecord\Attributes\TRecordEventHandler;
+
+class ArticleRecord extends TActiveRecord
+{
+    #[TRecordEventHandler('OnSaving')]
+    protected function makeSlug($param): void
+    {
+        $this->slug = strtolower(str_replace(' ', '-', $this->title));
+    }
+
+    #[TRecordEventHandler('OnSaving')]
+    protected function refuseEmptyTitle($param): void
+    {
+        if ($this->title === '') {
+            $param->setIsValid(false);    // save() returns false
+        }
+    }
+
+    #[TRecordEventHandler('OnInserted')]
+    #[TRecordEventHandler('OnUpdated')]
+    protected function clearCache($param): void
+    {
+    }
+}
+```
+
+| Rule | Detail |
+|---|---|
+| Events | `OnInsert`, `OnUpdate`, `OnDelete`, `OnSaving`, `OnInserted`, `OnUpdated`, `OnSaved`, `OnDeleted`, `OnLoaded`; the name matches without regard to case |
+| Method | public or protected, not static; it receives the event parameter |
+| Order | methods of a parent class first, then in the order the class declares them |
+| Inheritance | a subclass inherits the handlers; an override handles the event only when it carries the attribute |
+| Errors | another event name throws `ar_event_handler_unknown`, a private or static method `ar_event_handler_method`, when the class is first used |
+
+An override of `onSaving()` and the other event methods works as before. `TActiveRecordDefinition::getEventHandlers()` lists the methods by event.
+
 ---
 
 ## Lifecycle Events

@@ -445,6 +445,38 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame([['player_name' => 'ann', 'team.team_name' => 'reds'], ['player_name' => 'ben', 'team.team_name' => 'reds']], $rows);
 	}
 
+	public function test_with_count_counts_the_related_rows_of_every_record()
+	{
+		$this->recordSql();
+		$teams = RelTeamRecord::query()->orderBy('team_id')->withCount('players', 'activePlayers')->all();
+
+		$this->assertCount(3, $this->sql);
+		$this->assertSame([2, 1, 0], array_map(fn ($team) => $team->getRelationCount('players'), $teams));
+		$this->assertSame([1, 1, 0], array_map(fn ($team) => $team->getRelationCount('activePlayers'), $teams));
+
+		$players = RelPlayerRecord::query()->orderBy('player_id')->withCount('skills', 'team', 'profile')->all();
+		$this->assertSame([2, 0, 1, 0], array_map(fn ($player) => $player->getRelationCount('skills'), $players));
+		$this->assertSame([1, 1, 1, 0], array_map(fn ($player) => $player->getRelationCount('team'), $players));
+		$this->assertSame([1, 0, 0, 0], array_map(fn ($player) => $player->getRelationCount('profile'), $players));
+
+		$best = RelTeamRecord::query()->orderBy('team_id')->withCount(['players' => fn ($query) => $query->where('players.score', '>=', 20)])->all();
+		$this->assertSame([1, 1, 0], array_map(fn ($team) => $team->getRelationCount('players'), $best));
+	}
+
+	public function test_has_many_through_reads_the_records_at_the_end_of_a_path()
+	{
+		$teams = RelTeamRecord::query()->orderBy('team_id')->all();
+		$this->recordSql();
+
+		$this->assertSame(['pass', 'shoot'], $this->sorted($teams[0]->skills, 'skill_name'));
+		$this->assertSame(['shoot'], $this->sorted($teams[1]->skills, 'skill_name'));
+		$this->assertSame([], $teams[2]->skills);
+		$this->assertCount(2, $this->sql);
+
+		$eager = RelTeamRecord::query()->where('team_id', 1)->with('skills')->one();
+		$this->assertSame(['pass', 'shoot'], $this->sorted($eager->skills, 'skill_name'));
+	}
+
 	public function test_session_gives_one_object_per_row()
 	{
 		\Prado\Data\ActiveRecord\TActiveRecord::session(function ($session) {

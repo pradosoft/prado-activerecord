@@ -110,6 +110,7 @@ Each feature is optional and applies to the class that declares it. A class can 
 | 6 | Add `#[TRecordVersion]` to rows that several users edit | a stale `save()` throws `TActiveRecordStaleException` | [Attributes](attributes.md#optimistic-locking) |
 | 7 | Add `#[TRecordCreatedAt]`, `#[TRecordUpdatedAt]`, `#[TRecordDeletedAt]` | times are written by the record; `delete()` keeps the row | [Timestamps](timestamps.md) |
 | 8 | Move schema changes into migration classes | `prado-cli migrate/up` applies them in order | [Migrations](migrations.md) |
+| 9 | Replace `onInsert()`-style overrides and counting loops with `#[TRecordEventHandler]`, `withCount()`, and `#[THasManyThrough]` where they fit | one method per concern; one query per count or path | [Events](events.md#handler-methods-by-attribute), [Queries](queries.md#counting-related-rows), [Relations](relations.md#relations-through-other-relations) |
 
 `prado-cli activerecord/generate <table> <output> --attributes --namespace=App\Records` writes a class in the 2.0 form for an existing table, and `generate-all` adds the relations it reads from the foreign keys. See [Command Line](cli.md#classes-with-attributes).
 

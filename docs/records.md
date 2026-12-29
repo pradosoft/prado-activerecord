@@ -118,6 +118,14 @@ After an insert, a column with a sequence (auto-increment, serial) receives the 
 
 A table whose metadata implements `IDataSchemalessTableInfo` and reports `isSchemaless()`, such as a document collection without a validator, is schemaless. Its values come from `getRecordColumnValues()`: the record's public properties that are not relations, keyed by property name. An insert leaves out `null` values; an update writes them, and the metadata's primary keys select the row.
 
+### `saveOrFail()`
+
+`save()` returns `false` when a handler of `OnSaving`, `OnInsert`, or `OnUpdate` stops the write, or when the statement changes no row. `saveOrFail()` throws `TActiveRecordException` (`ar_save_failed`) in that case and returns the record otherwise. It is new in 2.0.
+
+```php
+$order->saveOrFail();
+```
+
 ### Insert or ignore, and upsert
 
 `insertOrIgnore($conflictColumns = null)` inserts the record unless the row conflicts with an existing key. `upsert($updateData = null, $conflictColumns = null)` inserts the record, or updates the row it conflicts with. PRADO's data gateway builds the statement for each driver.
