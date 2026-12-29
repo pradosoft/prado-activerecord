@@ -78,6 +78,20 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		return $action;
 	}
 
+	/**
+	 * @return string the text of the error boxes in the captured output, one space between wrapped lines
+	 */
+	private function errorText(): string
+	{
+		$text = [];
+		foreach (explode("\n", $this->_out->flush()) as $line) {
+			if (preg_match('/^\*  (.*)  \*$/', $line, $match)) {
+				$text[] = trim($match[1]);
+			}
+		}
+		return implode(' ', $text);
+	}
+
 	private function migration(string $dir, int $second, string $up, string $down): string
 	{
 		$name = sprintf('m20270202_%06d_a%d', $second, self::$_serial);
@@ -187,26 +201,26 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 	{
 		$action = $this->newAction();
 		$action->actionUp(['migrate/up']);
-		$this->assertStringContainsString('does not exist', $this->_out->flush());
+		$this->assertStringContainsString('does not exist', $this->errorText());
 
 		$action = $this->newAction();
 		$action->setPath(sys_get_temp_dir());
 		$action->actionCreate(['migrate/create', 'outside']);
-		$this->assertStringContainsString('must be within directory', $this->_out->flush());
+		$this->assertStringContainsString('must be within directory', $this->errorText());
 
 		$action = $this->newAction();
 		$action->actionCreate(['migrate/create', 'two words']);
-		$this->assertStringContainsString('not a valid migration name', str_replace("\n", ' ', $this->_out->flush()));
+		$this->assertStringContainsString('not a valid migration name', $this->errorText());
 
 		$action = $this->newAction();
 		$action->setTable('bad name');
 		$action->actionStatus(['migrate/status']);
-		$this->assertStringContainsString('not a valid name', str_replace("\n", ' ', $this->_out->flush()));
+		$this->assertStringContainsString('not a valid name', $this->errorText());
 
 		TActiveRecordManager::getInstance(new TActiveRecordManager());
 		$action = $this->newAction();
 		$action->actionStatus(['migrate/status']);
-		$this->assertStringContainsString('no database connection', str_replace("\n", ' ', $this->_out->flush()));
+		$this->assertStringContainsString('no database connection', $this->errorText());
 		$this->assertSame([], $this->tables());
 	}
 }
