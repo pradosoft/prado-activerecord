@@ -54,7 +54,7 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - `TScaffoldEditView` uses the result of `save()`. The `save` command stops and the form stays open when `save()` returns false or throws `TActiveRecordStaleException`. It ignored the result and closed the form.
 - Every source file declares `strict_types=1`. A value a driver returns is converted to the declared `int`, `float`, `bool`, or `string` type of its property, as PHP did for the assignment before. A record class is not affected by the declaration; it applies to the package's own files.
 - `TActiveRecord::transaction()` and `TActiveRecordQuery::insert()` throw `ar_transaction_connection` when the connection is not a `TDbConnection`.
-- PHPStan runs at level 5 (it ran at level 2), and `mutation.yml` runs Infection over the unit and SQLite suites. The mutation run fails below a score of 88 percent (`minMsi` in `infection.json5`).
+- PHPStan runs at level 5 (it ran at level 2), and `mutation.yml` runs Infection over the unit and SQLite suites. The mutation run fails below a score of 89 percent (`minMsi` in `infection.json5`).
 
 ## [Unreleased]
 
