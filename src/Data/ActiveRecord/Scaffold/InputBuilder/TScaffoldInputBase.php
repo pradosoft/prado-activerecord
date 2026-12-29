@@ -9,6 +9,11 @@
 
 namespace Prado\Data\ActiveRecord\Scaffold\InputBuilder;
 
+use Prado\Data\ActiveRecord\Scaffold\TScaffoldBase;
+use Prado\Data\ActiveRecord\Scaffold\TScaffoldEditView;
+use Prado\Web\UI\WebControls\TCheckBox;
+use Prado\Web\UI\WebControls\TDatePicker;
+use Prado\Web\UI\WebControls\TDropDownList;
 use Prado\Data\ActiveRecord\Scaffold\InputBuilder\IScaffoldInput;
 use Prado\Data\Common\TDbTableColumn;
 use Prado\Data\TDbDriver;
@@ -41,6 +46,12 @@ use Prado\Exceptions\TConfigurationException;
 class TScaffoldInputBase implements IScaffoldInput
 {
 	public const DEFAULT_ID = IScaffoldInput::DEFAULT_ID;
+
+	/**
+	 * The ID of the `null` check box of an input.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public const NULL_ID = 'scaffold_null';
 	private $_parent;
 
 	/**
@@ -130,6 +141,9 @@ class TScaffoldInputBase implements IScaffoldInput
 		$this->_parent = $parent;
 		$item->setCustomData($column->getColumnId());
 		$this->createControl($item->_input, $column, $record);
+		if ($this->getHasNullControl($item->_input, $column, $record)) {
+			$this->createNullControl($item->_input, $column, $record);
+		}
 		if ($item->_input->findControl(self::DEFAULT_ID)) {
 			$this->createControlLabel($item->_label, $column, $record);
 		}
@@ -162,8 +176,59 @@ class TScaffoldInputBase implements IScaffoldInput
 		$this->_parent = $parent;
 		if ($this->getIsEnabled($column, $record)) {
 			$prop = $column->getColumnId();
-			$record->setColumnValue($prop, $this->getControlValue($item->_input, $column, $record));
+			$null = $item->_input->findControl(self::NULL_ID);
+			$value = $null instanceof TCheckBox && $null->getChecked() ? null : $this->getControlValue($item->_input, $column, $record);
+			$record->setColumnValue($prop, $value);
 		}
+	}
+
+	/**
+	 * @return bool whether the edit view keeps a null value apart from an empty one
+	 *   ({@see \Prado\Data\ActiveRecord\Scaffold\TScaffoldEditView::getNullInputs()}).
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getIsNullPreserved(): bool
+	{
+		$parent = $this->getParent();
+		return $parent instanceof TScaffoldEditView && $parent->getNullInputs();
+	}
+
+	/**
+	 * Returns whether the input gets a `null` check box: the column allows null, the
+	 * input is enabled, and its control always holds a value, as a check box, a date
+	 * picker, and a drop down list do.
+	 * @param \Prado\Web\UI\TControl $container the input container.
+	 * @param \Prado\Data\Common\TDbTableColumn $column the column.
+	 * @param \Prado\Data\ActiveRecord\TActiveRecord $record the record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getHasNullControl($container, $column, $record): bool
+	{
+		if (!$this->getIsNullPreserved() || !$column->getAllowNull() || !$this->getIsEnabled($column, $record)) {
+			return false;
+		}
+		$control = $container->findControl(self::DEFAULT_ID);
+		return $control instanceof TCheckBox || $control instanceof TDatePicker || $control instanceof TDropDownList;
+	}
+
+	/**
+	 * Adds the `null` check box of an input. It is checked when the record holds null
+	 * and the input does not show the column default.
+	 * @param \Prado\Web\UI\TControl $container the input container.
+	 * @param \Prado\Data\Common\TDbTableColumn $column the column.
+	 * @param \Prado\Data\ActiveRecord\TActiveRecord $record the record.
+	 * @return TCheckBox the check box, with the ID {@see NULL_ID}.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function createNullControl($container, $column, $record)
+	{
+		$control = new TCheckBox();
+		$control->setID(self::NULL_ID);
+		$control->setText('null');
+		$control->setCssClass('null-checkbox');
+		$control->setChecked($this->getRecordPropertyValue($column, $record) === null);
+		$container->getControls()->add($control);
+		return $control;
 	}
 
 	/**
@@ -177,7 +242,11 @@ class TScaffoldInputBase implements IScaffoldInput
 	 */
 	protected function getIsEnabled($column, $record)
 	{
-		return !($this->getParent()->getRecordPk() !== null
+		$parent = $this->getParent();
+		if ($parent instanceof TScaffoldBase && $parent->getIsColumnReadOnly($column->getColumnId())) {
+			return false;
+		}
+		return !($parent->getRecordPk() !== null
 				&& $column->getIsPrimaryKey() || $column->hasSequence());
 	}
 
@@ -191,6 +260,10 @@ class TScaffoldInputBase implements IScaffoldInput
 	protected function getRecordPropertyValue($column, $record)
 	{
 		$value = $record->getColumnValue($column->getColumnId());
+		if ($value === null && $this->getIsNullPreserved() && $column->getAllowNull() && $this->getParent()->getRecordPk() !== null) {
+			// The row holds null; the input shows that and not the column default.
+			return null;
+		}
 		if ($column->getDefaultValue() !== TDbTableColumn::UNDEFINED_VALUE && $value === null) {
 			return $column->getDefaultValue();
 		} else {

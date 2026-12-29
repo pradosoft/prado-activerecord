@@ -111,7 +111,7 @@ class TScaffoldSearch extends TScaffoldBase
 		if (strlen(trim($str = $this->getSearchableFields())) > 0) {
 			$fields = preg_split('/\s*,\s*/', trim($str));
 		} else {
-			$fields = $this->getTableInfo()->getColumns()->getKeys();
+			$fields = array_keys($this->getDisplayColumns());
 		}
 		return $fields;
 	}

@@ -34,6 +34,8 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - Soft delete. `#[TRecordDeletedAt]` makes `delete()`, `deleteByPk()`, `deleteAll()`, and `TActiveRecordQuery::delete()` write the deleted-at time and keep the row. Finders, queries, relation loads, and joins leave the deleted rows out. `restore()`, `forceDelete()`, and `getIsSoftDeleted()` on the record, `withDeleted()`, `onlyDeleted()`, and `forceDelete()` on the query, `DeletedRows` on `TActiveRecordCriteria`, and `TActiveRecordGateway::forceDeleteRecordsByCriteria()` work with them.
 - Identity map session. `TActiveRecord::session(callable)` runs a function with a `TActiveRecordSession`, in which a row that is read again gives the record object that was built for it: across finders, queries, and relation loads. An unmodified kept record takes the values of the new row, and a modified one is returned as it is. `TActiveRecordManager::setSession()` sets a session for longer. The session holds weak references and is off by default. See [Identity Map Session](docs/session.md).
 - `prado-cli activerecord/generate` and `generate-all` take `--attributes` and `--namespace=<ns>`. With `--attributes` a class has typed nullable properties, `#[TRecordTable]`, and `#[TRecordColumn]` where a column name is not an identifier; `generate-all` adds `TBelongsTo`, `THasMany`, and `THasOne` properties from the foreign keys. Without the option the output is unchanged.
+- Scaffold column lists. `Columns`, `ExcludedColumns`, and `ReadOnlyColumns` on every scaffold control choose and order the columns of the list, the edit form, and the search, and make inputs read only. `TScaffoldView` passes them to its parts. An unknown name throws `scaffold_invalid_column`.
+- `TScaffoldEditView` raises `OnSaved` and `OnSaveFailed` with a `TScaffoldSaveEventParameter`, and shows `SaveFailedMessage` or `StaleMessage` in its `MessageLabel`.
 
 ### Changed
 
@@ -46,6 +48,8 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - A `MANY_TO_MANY` relation loaded through `with<Property>()` or `with()` reads the association key from the joined row without regard to case. Firebird, Oracle, and IBM DB2 return the column in upper case, and the metadata names it in lower case.
 - A method call named as a relation returns a query over the related rows. It threw `ar_invalid_finder_method`, or returned `null` with `InvalidFinderResult="Null"`.
 - `with<Property>()` without arguments uses the condition and parameters the relation declares. It built an empty criteria, so a condition in `$RELATIONS` applied to a lazy read and not to `with<Property>()`. A criteria argument replaces the declared condition, as before.
+- `TScaffoldEditView` keeps null values (`NullInputs`, default true): a `null` check box beside check box, date, time, and year inputs of columns that allow null, null for blank text unless the record holds an empty string, and null shown for a loaded record where the column default was shown. `NullInputs="false"` builds the 1.x form.
+- `TScaffoldEditView` uses the result of `save()`. The `save` command stops and the form stays open when `save()` returns false or throws `TActiveRecordStaleException`. It ignored the result and closed the form.
 
 ## [Unreleased]
 

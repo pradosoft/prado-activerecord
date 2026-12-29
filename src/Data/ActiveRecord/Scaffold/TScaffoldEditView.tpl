@@ -13,6 +13,8 @@
 </com:TRepeater>
 </div>
 
+<com:TLabel ID="_message" CssClass="save-message" Visible="false"/>
+
 <div class="edit-page-buttons">
 <com:TButton ID="_save" Text="Save" CommandName="save" ValidationGroup=<%= $this->ValidationGroup %>/>
 <com:TButton ID="_clear" Text="Clear" CommandName="clear" CausesValidation="false"/>

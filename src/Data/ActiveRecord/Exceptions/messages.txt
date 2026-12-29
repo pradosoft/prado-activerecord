@@ -69,3 +69,4 @@ scaffold_invalid_record_class				= Scaffold control ''{1}'' requires a RecordCla
 scaffold_unable_to_find_edit_view			= Unable to find the TScaffoldEditView with ID ''{0}''.
 scaffold_unable_to_find_list_view			= Unable to find the TScaffoldListView with ID ''{0}''.
 scaffold_invalid_edit_renderer				= The edit renderer of scaffold control ''{0}'' for record class ''{1}'' must implement IScaffoldEditRenderer.
+scaffold_invalid_column						= ''{0}'' is not a column of the table of record class ''{1}''; check the Columns, ExcludedColumns, and ReadOnlyColumns of scaffold control ''{2}''.

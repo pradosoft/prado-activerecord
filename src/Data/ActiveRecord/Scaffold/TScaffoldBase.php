@@ -52,13 +52,118 @@ abstract class TScaffoldBase extends TTemplateControl
 	}
 
 	/**
+	 * @return string the columns the control shows, comma delimited, in the order it
+	 *   shows them. Empty shows every column of the table in table order.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getColumns()
+	{
+		return $this->getViewState('Columns', '');
+	}
+
+	/**
+	 * @param string $value column names, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setColumns($value)
+	{
+		$this->setViewState('Columns', TPropertyValue::ensureString($value), '');
+	}
+
+	/**
+	 * @return string the columns the control leaves out, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getExcludedColumns()
+	{
+		return $this->getViewState('ExcludedColumns', '');
+	}
+
+	/**
+	 * @param string $value column names, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setExcludedColumns($value)
+	{
+		$this->setViewState('ExcludedColumns', TPropertyValue::ensureString($value), '');
+	}
+
+	/**
+	 * @return string the columns an edit view shows and does not write, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getReadOnlyColumns()
+	{
+		return $this->getViewState('ReadOnlyColumns', '');
+	}
+
+	/**
+	 * @param string $value column names, comma delimited.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setReadOnlyColumns($value)
+	{
+		$this->setViewState('ReadOnlyColumns', TPropertyValue::ensureString($value), '');
+	}
+
+	/**
+	 * @param string $column a column name, in any letter case.
+	 * @return bool true when {@see getReadOnlyColumns()} names the column.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsColumnReadOnly($column): bool
+	{
+		return in_array(strtolower((string) $column), $this->parseColumnNames($this->getReadOnlyColumns()), true);
+	}
+
+	/**
+	 * Returns the columns the control shows: those of {@see getColumns()} in that
+	 * order, or every column of the table, without those of {@see getExcludedColumns()}.
+	 * @throws TConfigurationException when a name of either list is no column of the table.
+	 * @return array<string, \Prado\Data\Common\TDbTableColumn> column name => column.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getDisplayColumns(): array
+	{
+		$columns = [];
+		$names = [];
+		foreach ($this->getTableInfo()->getColumns() as $name => $column) {
+			$columns[$name] = $column;
+			$names[strtolower((string) $name)] = $name;
+		}
+		$included = $this->parseColumnNames($this->getColumns());
+		$excluded = $this->parseColumnNames($this->getExcludedColumns());
+		foreach (array_merge($included, $excluded, $this->parseColumnNames($this->getReadOnlyColumns())) as $name) {
+			if (!isset($names[$name])) {
+				throw new TConfigurationException('scaffold_invalid_column', $name, $this->getRecordClass(), $this->getID());
+			}
+		}
+		$shown = [];
+		foreach (count($included) > 0 ? $included : array_keys($names) as $name) {
+			if (!in_array($name, $excluded, true)) {
+				$shown[$names[$name]] = $columns[$names[$name]];
+			}
+		}
+		return $shown;
+	}
+
+	/**
+	 * @param string $value column names, comma delimited.
+	 * @return string[] the names in lower case, without blanks.
+	 */
+	private function parseColumnNames($value): array
+	{
+		return array_values(array_filter(array_map(fn ($name) => strtolower(trim($name)), explode(',', (string) $value)), fn ($name) => $name !== ''));
+	}
+
+	/**
 	 * @param \Prado\Data\ActiveRecord\TActiveRecord $record record instance
 	 * @return array record property values
 	 */
 	protected function getRecordPropertyValues($record)
 	{
 		$data = [];
-		foreach ($this->getTableInfo()->getColumns() as $name => $column) {
+		foreach ($this->getDisplayColumns() as $name => $column) {
 			$data[] = $record->getColumnValue($name);
 		}
 		return $data;
@@ -99,6 +204,7 @@ abstract class TScaffoldBase extends TTemplateControl
 
 	/**
 	 * Copy the view details from another scaffold view instance.
+	 * A column list of the other view is copied when it is not empty.
 	 * @param TScaffoldBase $obj scaffold view.
 	 */
 	protected function copyFrom(TScaffoldBase $obj)
@@ -106,6 +212,16 @@ abstract class TScaffoldBase extends TTemplateControl
 		$this->_record = $obj->_record;
 		$this->setRecordClass($obj->getRecordClass());
 		$this->setEnableDefaultStyle($obj->getEnableDefaultStyle());
+		// An empty list of the source leaves the list this control was given.
+		if ($obj->getColumns() !== '') {
+			$this->setColumns($obj->getColumns());
+		}
+		if ($obj->getExcludedColumns() !== '') {
+			$this->setExcludedColumns($obj->getExcludedColumns());
+		}
+		if ($obj->getReadOnlyColumns() !== '') {
+			$this->setReadOnlyColumns($obj->getReadOnlyColumns());
+		}
 	}
 
 	/**

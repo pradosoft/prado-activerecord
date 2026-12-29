@@ -100,6 +100,10 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 			if ($this->getIsNullForBlankText($text, $column)) {
 				return null;
 			}
+			if (trim($text) === '' && $column->getAllowNull() && $this->getIsNullPreserved() && $record->getColumnValue($column->getColumnId()) !== '') {
+				// Blank text is null unless the record holds an empty string.
+				return null;
+			}
 			return $text;
 		} else {
 			return '';

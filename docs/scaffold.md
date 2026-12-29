@@ -29,6 +29,24 @@ Every scaffold control extends `TScaffoldBase`.
 | `RecordClass` | string | | Record class name. Required. |
 | `EnableDefaultStyle` | bool | `true` | Publish and register the bundled stylesheet during `onPreRender()`. |
 | `DefaultStyle` | string | `style` | Base name of the stylesheet file in the package's `Scaffold` directory. |
+| `Columns` (2.0) | string | | Column names, comma delimited. The control shows these columns in this order. Empty shows every column in table order. |
+| `ExcludedColumns` (2.0) | string | | Column names, comma delimited. The control leaves these columns out. |
+| `ReadOnlyColumns` (2.0) | string | | Column names, comma delimited. An edit view shows these columns disabled and does not write them. |
+
+The column lists act on each control this way:
+
+| Control | `Columns` and `ExcludedColumns` | `ReadOnlyColumns` |
+|---|---|---|
+| `TScaffoldListView` | the headers, the sort choices, and the fields of each row | none |
+| `TScaffoldEditView` | the inputs; a column without an input keeps its value on save | the input is disabled; a posted value is not written |
+| `TScaffoldSearch` | the columns searched when `SearchableFields` is empty | none |
+| `TScaffoldView` | passes each list that is not empty to its three parts | passes it to its three parts |
+
+- Names match in any letter case.
+- A name that is no column of the table → `TConfigurationException` `scaffold_invalid_column`.
+- The primary key of a row is kept for the edit and delete commands when its column is not shown.
+- A part of a `TScaffoldView` can take its own list, as in `ListView.Columns`, when the view's list is empty.
+- A new record needs a value for every `NOT NULL` column without a default, so leave such a column in the edit view.
 
 Missing `RecordClass` → `TConfigurationException` `scaffold_invalid_record_class`.
 
@@ -124,6 +142,10 @@ Edits one record. With `RecordPk` set, the record is loaded with `findByPk()`; w
 | `EditRenderer` | string | Class name of a custom renderer. Empty (default) uses the generated inputs. |
 | `ValidationGroup` | string | `group_` followed by the control's `UniqueID`. Every generated validator and the Save button use it. |
 | `SaveButton`, `ClearButton`, `CancelButton` | `TButton` | The three buttons. Cancel is hidden until `TScaffoldView` shows the edit view. |
+| `NullInputs` (2.0) | bool | Default `true`. The inputs keep a null value apart from an empty one; see [Null values](#null-values). |
+| `SaveFailedMessage` (2.0) | string | Text of the message label when `save()` returns false. Default `The record was not saved.` |
+| `StaleMessage` (2.0) | string | Text of the message label when the row changed since the record read it. |
+| `MessageLabel` (2.0) | `TLabel` | The label with the ID `_message` and the CSS class `save-message`. Hidden until a save fails. |
 
 ```xml
 <com:TScaffoldEditView RecordClass="UserRecord" RecordPk="admin" />
@@ -133,9 +155,28 @@ Commands:
 
 | Command | Result |
 |---|---|
-| `save` | `Page->IsValid` is `true` → every input value is written into the record and `save()` is called; the command then bubbles on. `false` → nothing is saved and the command stops. |
+| `save` | `Page->IsValid` is `true` → every input value is written into the record and `save()` is called. `false` → nothing is saved and the command stops. The result of `save()` decides what follows; see the next table. |
 | `clear` | `RecordPk` is set to `null` and an empty form is built. |
 | `cancel` | Bubbles on. `TScaffoldView` answers it by showing the list. |
+
+Result of `save()` (2.0):
+
+| Result | Event | Command | Message label |
+|---|---|---|---|
+| true | `OnSaved` | bubbles on; `TScaffoldView` shows the list | hidden |
+| false, as when an `OnSaving`, `OnInsert`, or `OnUpdate` handler refuses the write | `OnSaveFailed` | stops; the form stays with its values | `SaveFailedMessage` |
+| `TActiveRecordStaleException`, from a record class with `#[TRecordVersion]` | `OnSaveFailed` | stops; the form stays with its values | `StaleMessage` |
+| any other exception | none | the exception passes to the page | unchanged |
+
+The parameter of both events is a `TScaffoldSaveEventParameter`. `getRecord()` returns the record with the input values. `getException()` returns the stale exception or null.
+
+```php
+$this->EditView->OnSaveFailed[] = function ($sender, $param) {
+    Prado::log('not saved: ' . $param->getRecord()::class, TLogger::WARNING, 'App');
+};
+```
+
+Version 1 ignored the result of `save()` and always closed the form.
 
 A `RecordPk` that matches no row → `TConfigurationException` `scaffold_invalid_record_pk`.
 
@@ -154,6 +195,23 @@ For each column the view creates a label, an input, and validators. The input bu
 | Text box left blank, column allows null, and its PHP type is not `string` (integer, decimal, boolean) | `NULL` is saved |
 
 Each item carries the CSS classes `edit-item`, `input_<index>`, and `property_<column>`, so a column can be hidden or restyled from a stylesheet.
+
+### Null values
+
+With `NullInputs` true (2.0, the default) an edit of a row writes null back where the row holds null.
+
+| Input of a column that allows null | Shows | Writes |
+|---|---|---|
+| check box, date, date and time, time, and year list | a `null` check box beside it (ID `scaffold_null`, CSS class `null-checkbox`), checked when the value is null | null when the box is checked; the input value otherwise |
+| text box, blank | | null; an empty string when the record holds an empty string |
+| any input of a loaded record whose value is null, in a column with a default | null | |
+| any input of a new record, in a column with a default | the default | |
+
+- A disabled input and a column that does not allow null get no `null` check box.
+- A new record starts with the `null` box checked for a column without a default. Uncheck it to write the input.
+- An enum radio list with no selection writes null, as before.
+
+`NullInputs="false"` builds the version 1 form: no `null` check box, a blank text box of a string column writes an empty string, and a null value shows the column default. That form writes the current date, `false`, or the default over a null when a row is saved.
 
 ### Custom edit renderers
 

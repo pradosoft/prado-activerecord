@@ -13,6 +13,7 @@ namespace Prado\Data\ActiveRecord\Scaffold;
 /**
  * Load scaffold base.
  */
+use Prado\Data\ActiveRecord\Exceptions\TActiveRecordStaleException;
 use Prado\Data\ActiveRecord\TActiveRecord;
 use Prado\Data\ActiveRecord\Scaffold\InputBuilder\TScaffoldInputBase;
 use Prado\Exceptions\TConfigurationException;
@@ -120,8 +121,7 @@ class TScaffoldEditView extends TScaffoldBase
 		$record = $this->getCurrentRecord();
 		$classPath = $this->getEditRenderer();
 		if ($classPath === '') {
-			$columns = $this->getTableInfo()->getColumns();
-			$this->getInputRepeater()->setDataSource($columns);
+			$this->getInputRepeater()->setDataSource($this->getDisplayColumns());
 			$this->getInputRepeater()->dataBind();
 		} else {
 			if ($this->_editRenderer === null) {
@@ -214,14 +214,149 @@ class TScaffoldEditView extends TScaffoldBase
 			} else {
 				$this->_editRenderer->updateRecord($record);
 			}
-			$record->save();
-			return true;
+			return $this->saveRecord($record);
 		} elseif ($this->_editRenderer !== null) {
 			//preserve the form data.
 			$this->_editRenderer->updateRecord($this->getCurrentRecord());
 		}
 
 		return false;
+	}
+
+	/**
+	 * Saves the record and reports the result.
+	 *
+	 * | Result of `save()` | Event | Message |
+	 * |---|---|---|
+	 * | true | `OnSaved` | hidden |
+	 * | false | `OnSaveFailed` | {@see getSaveFailedMessage()} |
+	 * | {@see TActiveRecordStaleException} | `OnSaveFailed`, with the exception | {@see getStaleMessage()} |
+	 *
+	 * Any other exception passes to the caller.
+	 * @param TActiveRecord $record the record that holds the input values.
+	 * @return bool true when the record is saved.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function saveRecord($record): bool
+	{
+		$exception = null;
+		try {
+			$saved = (bool) $record->save();
+		} catch (TActiveRecordStaleException $e) {
+			$saved = false;
+			$exception = $e;
+		}
+		$this->showMessage($saved ? '' : ($exception === null ? $this->getSaveFailedMessage() : $this->getStaleMessage()));
+		$param = new TScaffoldSaveEventParameter($record, $exception);
+		if ($saved) {
+			$this->onSaved($param);
+		} else {
+			$this->onSaveFailed($param);
+		}
+		return $saved;
+	}
+
+	/**
+	 * Raises `OnSaved` after the record is saved.
+	 * @param TScaffoldSaveEventParameter $param the record.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onSaved($param)
+	{
+		$this->raiseEvent('OnSaved', $this, $param);
+	}
+
+	/**
+	 * Raises `OnSaveFailed` when `save()` returns false or the row has changed since
+	 * the record read it. The edit form stays open.
+	 * @param TScaffoldSaveEventParameter $param the record and the stale exception, if any.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function onSaveFailed($param)
+	{
+		$this->raiseEvent('OnSaveFailed', $this, $param);
+	}
+
+	/**
+	 * @param string $text the text of the message label; empty hides the label.
+	 */
+	private function showMessage(string $text): void
+	{
+		if (($label = $this->getMessageLabel()) !== null) {
+			$label->setText($text);
+			$label->setVisible($text !== '');
+		}
+	}
+
+	/**
+	 * @return ?\Prado\Web\UI\WebControls\TLabel the label that shows why a save failed; null
+	 *   when a custom template has no `_message` control.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getMessageLabel()
+	{
+		$this->ensureChildControls();
+		return $this->getRegisteredObject('_message');
+	}
+
+	/**
+	 * @return string the message shown when `save()` returns false.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getSaveFailedMessage()
+	{
+		return $this->getViewState('SaveFailedMessage', 'The record was not saved.');
+	}
+
+	/**
+	 * @param string $value the message shown when `save()` returns false.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setSaveFailedMessage($value)
+	{
+		$this->setViewState('SaveFailedMessage', TPropertyValue::ensureString($value), 'The record was not saved.');
+	}
+
+	/**
+	 * @return string the message shown when the row has changed since the record read it.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getStaleMessage()
+	{
+		return $this->getViewState('StaleMessage', 'The record was changed by someone else and was not saved.');
+	}
+
+	/**
+	 * @param string $value the message shown when the row has changed since the record read it.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setStaleMessage($value)
+	{
+		$this->setViewState('StaleMessage', TPropertyValue::ensureString($value), 'The record was changed by someone else and was not saved.');
+	}
+
+	/**
+	 * @return bool whether the inputs keep a null value apart from an empty one; default true.
+	 *
+	 * | Input | With null inputs | Without |
+	 * |---|---|---|
+	 * | check box, date, time, and year of a column that allows null | a `null` check box beside it; checked writes null | no way to write null |
+	 * | blank text of a column that allows null | null, or an empty string when the record holds one | null for a number, an empty string for text |
+	 * | null value of a loaded record in a column with a default | shown as null | shown as the default |
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getNullInputs()
+	{
+		return $this->getViewState('NullInputs', true);
+	}
+
+	/**
+	 * @param bool $value whether the inputs keep a null value apart from an empty one.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setNullInputs($value)
+	{
+		$this->setViewState('NullInputs', TPropertyValue::ensureBoolean($value), true);
 	}
 
 	/**

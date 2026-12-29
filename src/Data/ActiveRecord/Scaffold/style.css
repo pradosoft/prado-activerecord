@@ -135,3 +135,16 @@ body
 	background-color: #FFF5EE;
 	background-color: light-dark(#FFF5EE, #4a241e);
 }
+.edit-inputs .null-checkbox
+{
+	margin-left: 1em;
+	white-space: nowrap;
+}
+
+.scaffold_edit_view .save-message
+{
+	display: block;
+	margin: 0.5em 0;
+	color: #c00;
+	font-weight: bold;
+}

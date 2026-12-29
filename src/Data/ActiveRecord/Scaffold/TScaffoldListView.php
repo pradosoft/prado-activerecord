@@ -65,7 +65,7 @@ class TScaffoldListView extends TScaffoldBase
 		$table = $this->getTableInfo();
 		$sorts = ['Sort By', str_repeat('-', 15)];
 		$headers = [];
-		foreach ($table->getColumns() as $name => $colum) {
+		foreach ($this->getDisplayColumns() as $name => $colum) {
 			$fname = ucwords(str_replace('_', ' ', $name));
 			$sorts[$name . ' ASC'] = $fname . ' Ascending';
 			$sorts[$name . ' DESC'] = $fname . ' Descending';

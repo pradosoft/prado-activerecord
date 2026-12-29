@@ -37,6 +37,7 @@
 	"TScaffoldBase": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldBase",
 	"TScaffoldEditView": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldEditView",
 	"TScaffoldListView": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldListView",
+	"TScaffoldSaveEventParameter": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldSaveEventParameter",
 	"TScaffoldSearch": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldSearch",
 	"TScaffoldView": "Prado\\Data\\ActiveRecord\\Scaffold\\TScaffoldView",
 	"TActiveRecord": "Prado\\Data\\ActiveRecord\\TActiveRecord",

@@ -71,6 +71,16 @@ A version 1 record class runs on 2.0. These behaviors differ:
 
 New in 2.0 and optional: [mapping attributes, typed properties, casts, and change tracking](attributes.md), and [queries](queries.md).
 
+### Scaffold in 2.0
+
+| Change | To keep the 1.x behavior |
+|---|---|
+| The edit view adds a `null` check box to check box, date, time, and year inputs of columns that allow null. Blank text of a string column that allows null writes null unless the record holds an empty string. A null value of a loaded record shows as null where 1.x showed the column default. | `NullInputs="false"` on the edit view, or `EditView.NullInputs="false"` on a `TScaffoldView` |
+| The `save` command stops and the form stays open when `save()` returns false or the row is stale. 1.x closed the form. | none; handle `OnSaveFailed` |
+| `TScaffoldEditView.tpl` has a `_message` label above the buttons. | a custom template without the label shows no message |
+
+`Columns`, `ExcludedColumns`, and `ReadOnlyColumns` are new and empty by default. See [Scaffold](scaffold.md).
+
 ## Verifying the move
 
 After installing the package:
