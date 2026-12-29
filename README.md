@@ -20,7 +20,7 @@ Within a PRADO application:
 composer require pradosoft/prado-activerecord
 ```
 
-Applications upgrading from the ActiveRecord bundled with the PRADO framework: see the [migration guide](docs/migration.md). Release notes are in the [changelog](CHANGELOG.md). The full documentation is under [docs/](docs/README.md).
+Applications upgrading from the ActiveRecord bundled with the PRADO framework: see the [migration guide](docs/migration.md). Applications on version 1 of the package: see [Upgrading to 2.0](docs/upgrading.md). Release notes are in the [changelog](CHANGELOG.md). The full documentation is under [docs/](docs/README.md).
 
 ## Supported Databases
 

@@ -9,6 +9,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | Section | Description |
 |---|---|
 | [Migration](migration.md) | Moving from the framework-bundled Active Record to this package |
+| [Upgrading to 2.0](upgrading.md) | Changed behavior from 1.x, the settings that restore it, what to search for, and the order to adopt the 2.0 features |
 | [Prado Integration](integration.md) | Registering `TActiveRecordConfig` as an application module, connection and cache settings, multiple connections, manager and gateway events, binding records to template controls |
 | [Quick Start](quickstart.md) | Minimal working example: install, module, table, record class, find, save, delete |
 | [Record Classes](records.md) | `TABLE` and `table()`, columns, insert or ignore and upsert, `finder()`, primary keys, record state, `copyFrom()`, `toArray()`, serialization, `InvalidFinderResult`, read-only records |
