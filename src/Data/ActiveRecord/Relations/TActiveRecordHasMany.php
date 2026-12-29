@@ -99,14 +99,16 @@ class TActiveRecordHasMany extends TActiveRecordRelation
 		$obj = $this->getContext()->getSourceRecord();
 		$fkObjects = $obj->{$this->getContext()->getProperty()};
 		$success = true;
-		if (($total = count($fkObjects)) > 0) {
+		// The list can have gaps after an unset() or array_filter().
+		$fkObjects = is_array($fkObjects) ? array_values($fkObjects) : ($fkObjects instanceof \Traversable ? iterator_to_array($fkObjects, false) : []);
+		if (count($fkObjects) > 0) {
 			$source = $this->getSourceRecord();
 			$fkeys = $this->findForeignKeys($fkObjects[0], $source);
-			for ($i = 0; $i < $total; $i++) {
+			foreach ($fkObjects as $fkObject) {
 				foreach ($fkeys as $fKey => $srcKey) {
-					$fkObjects[$i]->setColumnValue($fKey, $source->getColumnValue($srcKey));
+					$fkObject->setColumnValue($fKey, $source->getColumnValue($srcKey));
 				}
-				$success = $fkObjects[$i]->save() && $success;
+				$success = $fkObject->save() && $success;
 			}
 		}
 		return $success;

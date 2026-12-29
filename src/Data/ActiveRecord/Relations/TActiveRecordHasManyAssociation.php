@@ -175,6 +175,24 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	}
 
 	/**
+	 * Returns the keys that joins and association table writes use. A relation that
+	 * names its association column, as in `'links.target_id'`, reads the foreign
+	 * records through that column, so the foreign key map carries it in place of the
+	 * first foreign key column the metadata reports.
+	 * @return array 2 arrays of source keys and foreign keys from the association table.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getAssociationWriteKeys(): array
+	{
+		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		$columns = $this->getAssociationColumns();
+		if (count($columns) > 0 && count($columns) === count($foreignKeys)) {
+			$foreignKeys = array_combine($columns, array_values($foreignKeys));
+		}
+		return [$sourceKeys, $foreignKeys];
+	}
+
+	/**
 	 * Builds the source and foreign key maps from the two columns of a
 	 * `'pivot.(sourceFk, foreignFk)'` relation. Each column maps to the single
 	 * primary key of the source or foreign table.
@@ -693,7 +711,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		if ($sourceTable === $foreignTable) {
 			throw new TActiveRecordException('ar_query_join_self', $this->getContext()->getProperty(), $this->getSourceRecord()::class);
 		}
-		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		[$sourceKeys, $foreignKeys] = $this->getAssociationWriteKeys();
 		$sourceOn = [];
 		foreach ($sourceKeys as $ref => $sourceColumn) {
 			$sourceOn[] = $refTable . '.' . $refInfo->getColumn($ref)->getColumnName()
@@ -777,11 +795,13 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 		$obj = $this->getContext()->getSourceRecord();
 		$fkObjects = $obj->{$this->getContext()->getProperty()};
 		$success = true;
-		if (($total = count($fkObjects)) > 0) {
+		// The list can have gaps after an unset() or array_filter().
+		$fkObjects = is_array($fkObjects) ? array_values($fkObjects) : ($fkObjects instanceof \Traversable ? iterator_to_array($fkObjects, false) : []);
+		if (count($fkObjects) > 0) {
 			$source = $this->getSourceRecord();
 			$builder = $this->getAssociationTableCommandBuilder();
-			for ($i = 0; $i < $total; $i++) {
-				$success = $fkObjects[$i]->save() && $success;
+			foreach ($fkObjects as $fkObject) {
+				$success = $fkObject->save() && $success;
 			}
 			return $this->updateAssociationTable($obj, $fkObjects, $builder) && $success;
 		}
@@ -799,7 +819,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	 */
 	public function linkRecords(iterable $targets): int
 	{
-		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		[$sourceKeys, $foreignKeys] = $this->getAssociationWriteKeys();
 		$source = $this->getSourceKeyValues($sourceKeys);
 		$builder = $this->getAssociationTableCommandBuilder();
 		$added = 0;
@@ -822,7 +842,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	 */
 	public function unlinkRecords(?iterable $targets = null): int
 	{
-		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		[$sourceKeys, $foreignKeys] = $this->getAssociationWriteKeys();
 		$source = $this->getSourceKeyValues($sourceKeys);
 		$builder = $this->getAssociationTableCommandBuilder();
 		if ($targets === null) {
@@ -849,7 +869,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 	 */
 	public function syncRecords(iterable $targets): array
 	{
-		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		[$sourceKeys, $foreignKeys] = $this->getAssociationWriteKeys();
 		$source = $this->getSourceKeyValues($sourceKeys);
 		$builder = $this->getAssociationTableCommandBuilder();
 		$wanted = [];
@@ -1031,7 +1051,7 @@ class TActiveRecordHasManyAssociation extends TActiveRecordRelation
 
 	private function updateAssociationTable($obj, $fkObjects, $builder)
 	{
-		[$sourceKeys, $foreignKeys] = $this->getRelationForeignKeys();
+		[$sourceKeys, $foreignKeys] = $this->getAssociationWriteKeys();
 		$source = $this->getSourceRecordValues($obj, $sourceKeys);
 		$success = true;
 		foreach ($fkObjects as $fkObject) {

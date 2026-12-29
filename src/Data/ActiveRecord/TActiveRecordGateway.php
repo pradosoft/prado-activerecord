@@ -880,7 +880,8 @@ class TActiveRecordGateway extends \Prado\TComponent
 	 * @param TActiveRecord $record dirty record.
 	 * @throws TActiveRecordStaleException when the record has a version property and no row
 	 *   has its key and the version it read.
-	 * @return bool|int number of rows affected, or true when no column differs.
+	 * @return bool|int number of rows affected, or true when no column differs or the row
+	 *   already holds every written value.
 	 */
 	public function update(TActiveRecord $record)
 	{
@@ -912,11 +913,27 @@ class TActiveRecordGateway extends \Prado\TComponent
 		} else {
 			$result = $command->updateByPk($values, $current);
 		}
+		if ($result === 0 && $this->getIsUnchangedRowUnreported($record) && $command->count($this->createRowCriteria($tableInfo, $keys)) > 0) {
+			// The row exists and already holds every value, as '1.50' holds 1.5.
+			$result = true;
+		}
 		if ($result) {
 			$record->setRecordKeys($current);
 			$record->acceptRecordChanges();
 		}
 		return $result;
+	}
+
+	/**
+	 * @param TActiveRecord $record the record that was updated.
+	 * @return bool true when the driver counts only the rows an UPDATE changed, so a row
+	 *   that already holds the written values reports zero. MySQL does so unless the
+	 *   connection sets `PDO::MYSQL_ATTR_FOUND_ROWS`.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getIsUnchangedRowUnreported(TActiveRecord $record): bool
+	{
+		return in_array($record->getDbConnection()->getDriverName(), ['mysql', 'mysqli'], true);
 	}
 
 	/**
@@ -1289,6 +1306,10 @@ class TActiveRecordGateway extends \Prado\TComponent
 	{
 		$criteria = clone $criteria;
 		if ($criteria instanceof TActiveRecordCriteria) {
+			if ($criteria->getDeletedRows() === TActiveRecordDeletedRows::Only) {
+				// The criteria matches deleted rows alone, and a deleted row keeps its time.
+				return 0;
+			}
 			$criteria->setDeletedRows(TActiveRecordDeletedRows::Exclude);
 		}
 		$value = $record->createRecordTimestamp($record::getRecordDefinition()->getDeletedAtProperty(), true);

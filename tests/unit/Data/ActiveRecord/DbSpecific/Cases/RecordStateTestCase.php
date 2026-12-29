@@ -194,4 +194,20 @@ abstract class RecordStateTestCase extends ActiveRecordDbTestCase
 		$this->assertCount(8, DepartmentRecord::finder()->findAll($criteria));
 		$this->assertSame('department_id > ?', $criteria->getCondition());
 	}
+
+	/**
+	 * MySQL counts the rows an UPDATE changed, so a value the row already holds in
+	 * another spelling reports zero rows. save() still succeeds.
+	 */
+	public function test_save_succeeds_when_the_row_already_holds_the_value()
+	{
+		$department = DepartmentRecord::finder()->findByPk(1);
+		$this->assertNotNull($department);
+		$key = $department->sort_key;
+		$department->sort_key = '0' . $key;
+		$this->assertTrue($department->getIsModified());
+
+		$this->assertTrue((bool) $department->save());
+		$this->assertSame((string) $key, (string) DepartmentRecord::finder()->findByPk(1)->sort_key);
+	}
 }

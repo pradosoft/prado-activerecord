@@ -111,7 +111,8 @@ class TDateTimeCast implements IRecordCast
 		}
 		try {
 			if (is_int($value)) {
-				return new $class('@' . $value);
+				// setTimestamp() keeps the default time zone, which toDatabase() writes in.
+				return (new $class())->setTimestamp($value);
 			}
 			if (is_string($value) && $value !== '') {
 				return new $class($value);

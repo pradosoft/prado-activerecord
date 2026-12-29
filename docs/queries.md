@@ -107,6 +107,8 @@ OrderRecord::query()
 | a list, `[3, 'a']` | one `?` per value, in order |
 | named, `[':min' => 3]` | `:min` |
 
+The query gives each named parameter a name of its own, so two conditions can use the same name with different values. A float value is written into the SQL as a number, because the drivers bind a float as text and SQLite compares an expression with text as text.
+
 The number of `?` placeholders and listed values must match (`ar_query_parameter_count`). A `?` inside quoted text is kept. The query names its own parameters `:arq1`, `:arq2`, and so on.
 
 ---
@@ -176,7 +178,7 @@ foreach (LogRecord::query()->where('level', 'error')->orderBy('id')->stream() as
 | Query | Paging |
 |---|---|
 | no ordering, no offset, and a single-column primary key | by key: each query reads the rows after the last key, in key order |
-| any other | by offset, in the ordering of the query; without one, in primary key order |
+| any other | by offset, in the ordering of the query, then in primary key order |
 
 - Paging by key reads each row once when the loop inserts, updates, or deletes rows. Paging by offset skips or repeats rows when the loop changes which rows match or their order; give such a loop no ordering.
 - `limit()` is the total number of records. `offset()` is where the first group starts.

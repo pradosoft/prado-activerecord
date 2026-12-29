@@ -187,6 +187,7 @@ class TActiveRecordSession
 	private function createKey(TActiveRecord $record, array $values): string
 	{
 		$values = array_map(fn ($value) => $value instanceof \BackedEnum ? (string) $value->value : (string) $value, $values);
-		return $record::class . '|' . spl_object_id($record->getDbConnection()) . '|' . json_encode($values);
+		// serialize() keeps binary key values apart; json_encode() fails on them.
+		return $record::class . '|' . spl_object_id($record->getDbConnection()) . '|' . serialize($values);
 	}
 }

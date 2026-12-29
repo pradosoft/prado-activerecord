@@ -257,7 +257,7 @@ $mine->save();     // throws TActiveRecordStaleException: no row has id 1 and ve
 - A row whose version column is `NULL` matches with `IS NULL` and is written as 1, so the column can be added to a table that has rows.
 - A record class has one version property. `TRecordColumn` names its column when the names differ. The attribute also works on an untyped property of a version 1 style class.
 - A stale record is resolved by the application: read the row again, apply the change, and save.
-- The check covers `save()` and `delete()` of a record. `deleteByPk()`, `deleteAll()`, `insertOrIgnore()`, `upsert()`, and SQL run on the connection do not check or increment the version. A schemaless table has no version check.
+- The check covers `save()` and `delete()` of a record. `deleteByPk()`, `deleteAll()`, `insertOrIgnore()`, `upsert()`, and SQL run on the connection do not check or increment the version. A schemaless table has no version check. `upsert()` of a record with no version writes version 1, also to the row it updates.
 - The version increment changes the row, so a driver that reports changed rows, such as MySQL, reports one row for every successful versioned update.
 
 ## Relation Properties

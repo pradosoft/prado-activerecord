@@ -1034,10 +1034,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 				$after[] = $context;
 			}
 		}
-		$saving[$id] = true;
 		$connection = $this->getDbConnection();
+		$connection->setActive(true);
 		$current = $connection->getCurrentTransaction();
 		$transaction = $current !== null && $current->getActive() ? null : $connection->beginTransaction();
+		// The guard is set once nothing before the try block can throw, so it is always removed.
+		$saving[$id] = true;
 		try {
 			$saved = true;
 			foreach ($before as $context) {
@@ -1118,6 +1120,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * |---|---|
 	 * | not deleted | OnDelete, the UPDATE, OnDeleted; other modified columns are written with it |
 	 * | already deleted | no statement; returns true |
+	 * | a deleted-at time that was assigned and not saved | the UPDATE writes that time |
+	 *
+	 * An exception from the UPDATE leaves the property as it was.
 	 * @return bool true if the record was deleted successfully, false otherwise.
 	 */
 	public function delete()
@@ -1129,7 +1134,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if ($property === null) {
 			return $this->forceDelete();
 		}
-		if ($this->getRecordPropertyValue($property) !== null) {
+		$previous = $this->getRecordPropertyValue($property);
+		if ($previous !== null && !in_array($property, $this->getModifiedPropertyNames(), true)) {
+			// The row holds the time already. A time that was assigned and not saved is written below.
 			return true;
 		}
 		$param = new TActiveRecordChangeEventParameter();
@@ -1137,12 +1144,18 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if (!$param->getIsValid()) {
 			return false;
 		}
-		$this->$property = $this->createRecordTimestamp($property);
-		if ($this->getRecordGateway()->update($this)) {
+		$this->$property = $previous ?? $this->createRecordTimestamp($property);
+		try {
+			$deleted = (bool) $this->getRecordGateway()->update($this);
+		} catch (\Throwable $e) {
+			$this->$property = $previous;
+			throw $e;
+		}
+		if ($deleted) {
 			$this->onDeleted(new \Prado\TEventParameter());
 			return true;
 		}
-		$this->$property = null;
+		$this->$property = $previous;
 		return false;
 	}
 
@@ -1191,7 +1204,13 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		}
 		$deleted = $this->$property;
 		$this->$property = null;
-		if ($this->save()) {
+		try {
+			$restored = $this->save();
+		} catch (\Throwable $e) {
+			$this->$property = $deleted;
+			throw $e;
+		}
+		if ($restored) {
 			return true;
 		}
 		$this->$property = $deleted;

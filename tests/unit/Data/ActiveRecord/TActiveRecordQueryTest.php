@@ -346,7 +346,8 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('(LENGTH(name) > :arq1 AND score < :arq2)', $listed->getCondition());
 		$this->assertSame([':arq1' => 3, ':arq2' => 100], $listed->getParameters());
 		$this->assertSame(0, $listed->count());
-		$this->assertSame([':arq1' => true, ':min' => 15, ':n' => 'ben'], $named->getParameters());
+		$this->assertSame([':arq1' => true, ':arq2' => 15, ':arq3' => 'ben'], $named->getParameters());
+		$this->assertSame('("active" = :arq1 AND (score > :arq2)) OR (name = :arq3)', $named->getCondition());
 		$this->assertSame(['ben', 'cat'], $this->names($named->orderBy('id')->all()));
 		$this->assertSame('', QryPlayer::query()->whereRaw(' ')->getCondition());
 	}

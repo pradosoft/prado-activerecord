@@ -571,7 +571,15 @@ class TActiveRecordQuery
 		if (!in_array($operator, ['=', '<>', '!=', '<', '<=', '>', '>='], true)) {
 			throw new TActiveRecordException('ar_query_invalid_operator', $operator, '= <> != < <= > >=');
 		}
-		$this->_having[] = $this->createAggregateSql($function, $column) . ' ' . ($operator === '!=' ? '<>' : $operator) . ' ' . $this->addParameter($value);
+		if ($column !== '*' && in_array(strtoupper(trim($function)), ['MIN', 'MAX'], true)) {
+			// MIN and MAX return a value of the column, so the value passes through its cast.
+			$value = $this->getDatabaseValue($column, $value);
+		} elseif ($value instanceof BackedEnum) {
+			$value = $value->value;
+		} elseif ($value instanceof DateTimeInterface) {
+			$value = $value->format('Y-m-d H:i:s');
+		}
+		$this->_having[] = $this->createAggregateSql($function, $column) . ' ' . ($operator === '!=' ? '<>' : $operator) . ' ' . $this->addParameter($value, true);
 		return $this;
 	}
 
@@ -1030,7 +1038,7 @@ class TActiveRecordQuery
 	 * | Query | Paging |
 	 * |---|---|
 	 * | no ordering, no offset, and a table with a single-column primary key | by key: each query reads the rows after the last key, in key order |
-	 * | any other | by offset, in the ordering of the query; without one, in primary key order |
+	 * | any other | by offset, in the ordering of the query, then in primary key order |
 	 *
 	 * - Paging by key is not affected by rows that the loop inserts, updates, or deletes. Paging by offset skips or repeats rows when the loop changes which rows match or their order.
 	 * - {@see with()} loads the relations of each group. The records of a group share a result set for batch lazy loading.
@@ -1052,7 +1060,14 @@ class TActiveRecordQuery
 			throw new TActiveRecordException('ar_query_chunk_order', $finder::class);
 		}
 		$byKey = !$ordered && $this->getOffset() === null && count($primary) === 1;
-		return $this->readChunks($size, $byKey ? (string) $primary[0] : null, $ordered ? [] : array_map('strval', $primary));
+		// The primary key ends the ordering, so rows that tie in it keep one order from query to query.
+		$order = [];
+		foreach ($primary as $column) {
+			if (!array_key_exists($this->getColumnName((string) $column), $this->getOrdersBy())) {
+				$order[] = (string) $column;
+			}
+		}
+		return $this->readChunks($size, $byKey ? (string) $primary[0] : null, $order);
 	}
 
 	/**
@@ -1386,11 +1401,8 @@ class TActiveRecordQuery
 		}
 		if (count($parameters) > 0 && array_is_list($parameters)) {
 			$sql = $this->bindPositionalParameters($sql, $parameters);
-		} else {
-			foreach ($parameters as $name => $value) {
-				$name = (string) $name;
-				$this->_parameters[$name[0] === ':' ? $name : ':' . $name] = $value;
-			}
+		} elseif (count($parameters) > 0) {
+			$sql = $this->bindNamedParameters($sql, $parameters);
 		}
 		return '(' . $sql . ')';
 	}
@@ -1401,6 +1413,42 @@ class TActiveRecordQuery
 	 * @param array<int, mixed> $values the values, in order.
 	 * @return string the SQL with named parameters.
 	 */
+	/**
+	 * Gives each named parameter of SQL text a name of the query's own, so the same
+	 * name in two conditions, or in a condition a relation declares, binds two values.
+	 * Text inside quotes and a `::` type cast are left as they are.
+	 * @param string $sql the SQL text.
+	 * @param array<string, mixed> $values parameter name, with or without the colon, => value.
+	 * @return string the SQL text with the new names.
+	 */
+	private function bindNamedParameters(string $sql, array $values): string
+	{
+		$named = [];
+		foreach ($values as $name => $value) {
+			$name = (string) $name;
+			$named[$name !== '' && $name[0] === ':' ? $name : ':' . $name] = $value;
+		}
+		$renamed = [];
+		$sql = preg_replace_callback(
+			'/\'[^\']*\'|"[^"]*"|`[^`]*`|(?<!:)(:[A-Za-z_][A-Za-z0-9_]*)/',
+			function (array $match) use ($named, &$renamed) {
+				$name = $match[1] ?? '';
+				if ($name === '' || !array_key_exists($name, $named)) {
+					return $match[0];
+				}
+				return $renamed[$name] ??= $this->addParameter($named[$name], true);
+			},
+			$sql
+		);
+		foreach ($named as $name => $value) {
+			if (!isset($renamed[$name])) {
+				// A name the text does not hold outside quotes is bound as it was given.
+				$this->_parameters[$name] = $value;
+			}
+		}
+		return (string) $sql;
+	}
+
 	private function bindPositionalParameters(string $sql, array $values): string
 	{
 		$result = '';
@@ -1418,7 +1466,7 @@ class TActiveRecordQuery
 				if (!array_key_exists($index, $values)) {
 					throw new TActiveRecordException('ar_query_parameter_count', $sql, count($values));
 				}
-				$result .= $this->addParameter($values[$index++]);
+				$result .= $this->addParameter($values[$index++], true);
 				continue;
 			}
 			$result .= $char;
@@ -1431,10 +1479,17 @@ class TActiveRecordQuery
 
 	/**
 	 * @param mixed $value the value to bind.
-	 * @return string the name of its parameter.
+	 * @param bool $expression true when the value can stand beside an expression, as in
+	 *   raw SQL or a HAVING condition. A float is then written as a numeric literal:
+	 *   the drivers bind a float as text, and SQLite compares text with the number of
+	 *   an expression as text.
+	 * @return string the name of its parameter, or the literal.
 	 */
-	protected function addParameter(mixed $value): string
+	protected function addParameter(mixed $value, bool $expression = false): string
 	{
+		if ($expression && is_float($value) && is_finite($value)) {
+			return var_export($value, true);
+		}
 		$name = ':arq' . (++$this->_parameterIndex);
 		$this->_parameters[$name] = $value;
 		return $name;
@@ -1783,55 +1838,94 @@ class TActiveRecordQuery
 	}
 
 	/**
-	 * Loads the relations of {@see with()} into records.
+	 * Loads the relations of {@see with()} into records. Paths that share their first
+	 * relations load each of those once.
 	 * @param TActiveRecord[] $records the records of this query's class.
 	 */
 	protected function loadRelations(array $records): void
 	{
+		$tree = [];
 		foreach ($this->getWith() as $path => $refine) {
-			$this->loadRelationPath($this->getRecordFinder(), $records, explode('.', $path), $refine);
+			$node = &$tree;
+			$names = array_map('trim', explode('.', (string) $path));
+			foreach ($names as $index => $name) {
+				$key = strtolower($name);
+				$node[$key] ??= ['name' => $name, 'refine' => null, 'children' => []];
+				if ($index === count($names) - 1) {
+					$node[$key]['refine'] = $refine ?? $node[$key]['refine'];
+				}
+				$node = &$node[$key]['children'];
+			}
+			unset($node);
+		}
+		$this->loadRelationTree($this->getRecordFinder(), $records, $tree);
+	}
+
+	/**
+	 * Loads relations into records and continues with the relations below each on the
+	 * related records.
+	 * @param TActiveRecord $finder the finder of the records' class.
+	 * @param TActiveRecord[] $records the records.
+	 * @param array<string, array{name: string, refine: ?Closure, children: array}> $tree the relations by lower case name.
+	 * @throws TActiveRecordException when the class declares no such relation.
+	 */
+	private function loadRelationTree(TActiveRecord $finder, array $records, array $tree): void
+	{
+		foreach ($tree as $node) {
+			$name = $node['name'];
+			$definition = $finder->getRecordRelation($name);
+			$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $name, $definition[1] ?? null);
+			$criteria = null;
+			if ($definition !== null && $node['refine'] !== null) {
+				$query = new static($context->getForeignRecordFinder());
+				// The declared condition is parsed first: it can end with ORDER BY or LIMIT.
+				$declared = new TSqlCriteria((string) $context->getCondition(), (array) $context->getParameters());
+				$query->whereRaw((string) $declared->getCondition(), $declared->getParameters()->toArray());
+				foreach ($declared->getOrdersBy() as $column => $direction) {
+					$query->orderBy((string) $column, (string) $direction);
+				}
+				if ($declared->getLimit() !== null && $declared->getLimit() >= 0) {
+					$query->limit((int) $declared->getLimit());
+				}
+				if ($declared->getOffset() !== null && $declared->getOffset() >= 0) {
+					$query->offset((int) $declared->getOffset());
+				}
+				($node['refine'])($query);
+				// A MANY_TO_MANY load joins the association table, so its columns carry the table name.
+				$criteria = $query->createRelationCriteria($context->getRelationType() === TActiveRecord::MANY_TO_MANY);
+			}
+			$handler = $context->getRelationHandler($criteria);
+			if (count($records) === 0) {
+				continue;
+			}
+			$handler->fetchResultsInto($records);
+			if (count($node['children']) === 0) {
+				continue;
+			}
+			$property = $context->getProperty();
+			$related = [];
+			foreach ($records as $record) {
+				$value = $record->$property;
+				foreach ($value instanceof TActiveRecord ? [$value] : (is_iterable($value) ? $value : []) as $child) {
+					if ($child instanceof TActiveRecord) {
+						$related[spl_object_id($child)] = $child;
+					}
+				}
+			}
+			$this->loadRelationTree($context->getForeignRecordFinder(), array_values($related), $node['children']);
 		}
 	}
 
 	/**
-	 * Loads one relation into records and continues with the rest of the path on the
-	 * related records.
-	 * @param TActiveRecord $finder the finder of the records' class.
-	 * @param TActiveRecord[] $records the records.
-	 * @param string[] $path the relation names that remain.
-	 * @param ?Closure $refine the function that refines the query of the last relation.
-	 * @throws TActiveRecordException when the class declares no such relation.
+	 * @param bool $qualified true to write the table name before each column of the condition.
+	 * @return TActiveRecordCriteria the criteria a relation handler loads with.
 	 */
-	private function loadRelationPath(TActiveRecord $finder, array $records, array $path, ?Closure $refine): void
+	private function createRelationCriteria(bool $qualified): TActiveRecordCriteria
 	{
-		$name = trim((string) array_shift($path));
-		$definition = $finder->getRecordRelation($name);
-		$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $name, $definition[1] ?? null);
-		$criteria = null;
-		if ($definition !== null && $refine !== null && count($path) === 0) {
-			$query = new static($context->getForeignRecordFinder());
-			$query->whereRaw((string) $context->getCondition(), (array) $context->getParameters());
-			$refine($query);
-			$criteria = $query->toCriteria();
+		$criteria = $this->toCriteria();
+		if ($qualified) {
+			$criteria->setCondition($this->compile($this->getConditionSql(), true));
 		}
-		$handler = $context->getRelationHandler($criteria);
-		if (count($records) === 0) {
-			return;
-		}
-		$handler->fetchResultsInto($records);
-		if (count($path) === 0) {
-			return;
-		}
-		$property = $context->getProperty();
-		$related = [];
-		foreach ($records as $record) {
-			$value = $record->$property;
-			foreach ($value instanceof TActiveRecord ? [$value] : (is_iterable($value) ? $value : []) as $child) {
-				if ($child instanceof TActiveRecord) {
-					$related[spl_object_id($child)] = $child;
-				}
-			}
-		}
-		$this->loadRelationPath($context->getForeignRecordFinder(), array_values($related), $path, $refine);
+		return $criteria;
 	}
 }
