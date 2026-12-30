@@ -198,7 +198,7 @@ TActiveRecordDefinition holds what a `TActiveRecord` class states about itself: 
 
 | Method | Description |
 |---|---|
-| `static of(string $className): self` | Returns the definition of a record class, built on the first call for the class. |
+| `static of(string $className): TActiveRecordDefinition` | Returns the definition of a record class, built on the first call for the class. |
 | `getVersionProperty(): ?string` | Returns the name of the property with `TRecordVersion`; null when the record class has no optimistic locking. |
 | `getCreatedAtProperty(): ?string` | Returns the name of the property with `TRecordCreatedAt`; null when the class has none. |
 | `getUpdatedAtProperty(): ?string` | Returns the name of the property with `TRecordUpdatedAt`; null when the class has none. |

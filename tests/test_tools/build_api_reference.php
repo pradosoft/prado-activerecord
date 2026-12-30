@@ -278,11 +278,12 @@ function apiTagText(string $doc, string $tag, bool $hasVariable): string
 
 function apiSignature(ReflectionMethod $method): string
 {
+	$self = $method->getDeclaringClass()->getName();
 	$params = [];
 	foreach ($method->getParameters() as $param) {
 		$text = '';
 		if ($param->hasType()) {
-			$text .= apiType($param->getType()) . ' ';
+			$text .= apiType($param->getType(), $self) . ' ';
 		}
 		$text .= ($param->isVariadic() ? '...' : '') . ($param->isPassedByReference() ? '&' : '') . '$' . $param->getName();
 		if ($param->isDefaultValueAvailable()) {
@@ -290,13 +291,18 @@ function apiSignature(ReflectionMethod $method): string
 		}
 		$params[] = $text;
 	}
-	$return = $method->hasReturnType() ? ': ' . apiType($method->getReturnType()) : '';
+	$return = $method->hasReturnType() ? ': ' . apiType($method->getReturnType(), $self) : '';
 	return $method->getName() . '(' . implode(', ', $params) . ')' . $return;
 }
 
-function apiType(?ReflectionType $type): string
+/**
+ * Writes a type with short class names. `self` is written as the class, which is
+ * how PHP 8.5 reports it; earlier versions report `self`.
+ */
+function apiType(?ReflectionType $type, string $self): string
 {
-	return implode('|', array_map(fn ($part) => implode('&', array_map('apiShortName', explode('&', trim($part, '()')))), explode('|', (string) $type)));
+	$name = fn (string $part) => apiShortName($part === 'self' ? $self : $part);
+	return implode('|', array_map(fn ($part) => implode('&', array_map($name, explode('&', trim($part, '()')))), explode('|', (string) $type)));
 }
 
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === __FILE__) {
