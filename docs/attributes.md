@@ -45,6 +45,7 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
 | `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
+| `TRecordGenerated` | public property | `update` | none; see [Values the database generates](records.md#values-the-database-generates) |
 | `TRecordCreatedAt`, `TRecordUpdatedAt` | public property | none | none; see [Timestamps and Soft Delete](timestamps.md) |
 | `TRecordUuid` | public property | `version` (4 or 7) | none; see [UUIDs and the Current User](timestamps.md#uuids-and-the-current-user) |
 | `TRecordCreatedBy`, `TRecordUpdatedBy` | public property | none | none; see [UUIDs and the Current User](timestamps.md#uuids-and-the-current-user) |
@@ -53,6 +54,8 @@ $team->players;     // PlayerRecord[], one query on the first read
 | `THasOne` | public property | record class, foreign key, condition, parameters, `cascade`, `inverse` | `$RELATIONS` entry with `HAS_ONE` |
 | `TBelongsTo` | public property | record class, foreign key, condition, parameters, `cascade` | `$RELATIONS` entry with `BELONGS_TO` |
 | `TManyToMany` | public property | record class, association table, condition, parameters, `cascade` | `$RELATIONS` entry with `MANY_TO_MANY` |
+| `TMorphTo` | public property | name, map of types | `$RELATIONS` entry with `MORPH_TO`; see [Polymorphic Relations](relations.md#polymorphic-relations) |
+| `TMorphMany`, `TMorphOne` | public property | record class, name, type value, `inverse` | `$RELATIONS` entry with `HAS_MANY` or `HAS_ONE` and a condition on the type column |
 | `THasManyThrough` | public property | record class, path of relation names | `$RELATIONS` entry with `HAS_MANY_THROUGH`; see [Relations Through Other Relations](relations.md#relations-through-other-relations) |
 | `TRecordEventHandler` | method, repeatable | event name | an override of `onSaving()` and the other event methods; see [Events](events.md#handler-methods-by-attribute) |
 

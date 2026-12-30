@@ -7,6 +7,7 @@ use Prado\Data\ActiveRecord\TActiveRecordCriteria;
 use Prado\Test\Unit\Data\ActiveRecord\DbSpecific\ActiveRecordDbTestCase;
 use Prado\Test\Unit\Data\ActiveRecord\Records\DepSections;
 use Prado\Test\Unit\Data\ActiveRecord\Records\DepartmentRecord;
+use Prado\Test\Unit\Data\ActiveRecord\Records\GeneratedDepartmentRecord;
 use Prado\Test\Unit\Data\ActiveRecord\Records\SimpleUser;
 
 /**
@@ -26,6 +27,33 @@ abstract class RecordStateTestCase extends ActiveRecordDbTestCase
 	private function removeUsers(string ...$names): void
 	{
 		SimpleUser::finder()->deleteByPk($names);
+	}
+
+	public function test_generated_columns_are_read_back_after_a_write()
+	{
+		$this->requireFeature('identity', 'The driver reports no identity column, so the inserted row has no key to read by.');
+		$department = new GeneratedDepartmentRecord(['name' => 'generated']);
+		try {
+			$this->assertTrue($department->save());
+			$this->assertNotNull($department->department_id);
+			$this->assertNotNull($department->sort_key, 'The column default is read back.');
+			$this->assertEquals(0, $department->sort_key);
+			$this->assertNotNull($department->active);
+			$this->assertEquals(0, (int) $department->active);
+			$this->assertFalse($department->getIsModified());
+
+			static::$connection->createCommand('UPDATE departments SET sort_key = 7 WHERE name = \'generated\'')->execute();
+			$department->description = 'changed';
+			$this->assertTrue($department->save());
+			$this->assertEquals(7, $department->sort_key, 'An update reads the column marked for it.');
+
+			$given = new GeneratedDepartmentRecord(['name' => 'generated', 'sort_key' => 5]);
+			$this->assertTrue($given->save());
+			$this->assertEquals(5, $given->sort_key);
+			$this->assertNotEquals($department->department_id, $given->department_id);
+		} finally {
+			static::$connection->createCommand('DELETE FROM departments WHERE name = \'generated\'')->execute();
+		}
 	}
 
 	public function test_save_writes_a_changed_primary_key()

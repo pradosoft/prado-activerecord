@@ -67,6 +67,7 @@ Relation names are looked up case-insensitively. The property that receives the 
 | `HAS_ONE` | In the related table, pointing at this table | one record, or `null` when none | `TActiveRecordHasOne` |
 | `BELONGS_TO` | In this table, pointing at the related table | one record, or `null` when none | `TActiveRecordBelongsTo` |
 | `MANY_TO_MANY` | In an association table, pointing at both tables | array of records; `[]` when none | `TActiveRecordHasManyAssociation` |
+| `MORPH_TO` (2.0) | In this table: a type column and an id column | one record of any of several classes, or `null` | `TActiveRecordMorphTo` |
 | `HAS_MANY_THROUGH` (2.0) | None of its own; it follows a path of other relations | array of records; `[]` when none | `TActiveRecordHasManyThrough` |
 
 `HAS_ONE` and `BELONGS_TO` throw `TActiveRecordException` (`ar_belongs_to_multiple_result`) when the query returns more than one related row for a record.
@@ -428,6 +429,60 @@ A target is a record of the related class or its key value. A list holds several
 
 ---
 
+## Polymorphic Relations
+
+A polymorphic relation lets rows of one table belong to records of several classes. A type column names the class and an id column holds the primary key. It is new in 2.0.
+
+```php
+class CommentRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public ?string $subject_type = null;
+    public ?int $subject_id = null;
+
+    #[TMorphTo('subject', ['post' => PostRecord::class, 'video' => VideoRecord::class])]
+    public ?TActiveRecord $subject;
+}
+
+class PostRecord extends TActiveRecord
+{
+    #[TMorphMany(CommentRecord::class, 'subject', 'post', inverse: 'subject')]
+    public array $comments;
+}
+
+class VideoRecord extends TActiveRecord
+{
+    #[TMorphOne(CommentRecord::class, 'subject', 'video')]
+    public ?CommentRecord $pinned;
+}
+
+$comment->subject;                              // a PostRecord or a VideoRecord
+CommentRecord::query()->with('subject')->all(); // one query per class among the comments
+$post->comments;                                // the comments whose type is 'post'
+```
+
+| Attribute | Arguments | Relation |
+|---|---|---|
+| `TMorphTo` | name, map of type value to record class | `MORPH_TO`: `[self::MORPH_TO, TActiveRecord::class, 'subject', null, ['post' => PostRecord::class]]` |
+| `TMorphMany` | related class, name, type value, `inverse` | `HAS_MANY` on the id column with the condition `subject_type = ?` |
+| `TMorphOne` | related class, name, type value, `inverse` | `HAS_ONE` on the id column with the same condition |
+
+| Rule | Detail |
+|---|---|
+| Columns | the name `subject` reads `subject_type` and `subject_id`; `'kind, ref'` names the type column and the id column |
+| Type value | a key of the map; without a map, the record class name |
+| `TMorphMany` and `TMorphOne` without a type | the class name of the record class that declares them |
+| Load of `MORPH_TO` | one query per class among the records of the result, by primary key |
+| A type or an id that is `null`, or an id without a row | the property is `null` |
+| A type that names no class of the relation | `ar_relation_morph_type` |
+| Related class of `MORPH_TO` | one primary key column (`ar_relation_morph_key`) |
+| Queries over `MORPH_TO` | `$comment->subject()`, `join()`, `withCount()`, a function in `with()`, and a nested name such as `with('subject.author')` throw `ar_relation_morph_query` |
+| Writes | none; set the type and id properties and save the record. Cascade does not apply to the three attributes |
+
+`TMorphMany` and `TMorphOne` are `HAS_MANY` and `HAS_ONE` relations, so `with()`, `withCount()`, `join()`, and relation queries work on them. Without a map the type column holds a class name, and only a subclass of `TActiveRecord` is accepted. A map keeps class names out of the table and survives a renamed class.
+
+---
+
 ## Relations Through Other Relations
 
 A `HAS_MANY_THROUGH` relation reads the records that a path of relations reaches. The path names a relation of the class, then a relation of each class it reaches. It is new in 2.0.
@@ -475,6 +530,7 @@ All classes live in `Prado\Data\ActiveRecord\Relations`.
 | `TActiveRecordHasOne` | `HAS_ONE`. |
 | `TActiveRecordBelongsTo` | `BELONGS_TO`. |
 | `TActiveRecordHasManyAssociation` | `MANY_TO_MANY`. Builds the `INNER JOIN` query and maintains the association table. |
+| `TActiveRecordMorphTo` | `MORPH_TO`. Groups the records by type and loads each class by primary key. |
 | `TActiveRecordHasManyThrough` | `HAS_MANY_THROUGH`. Loads each relation of the path for the whole result and collects the records at its end. |
 
 `TActiveRecord` exposes the relation table through `getRecordRelation($name)`, `getRecordRelations()`, and `hasRecordRelation($name)`.

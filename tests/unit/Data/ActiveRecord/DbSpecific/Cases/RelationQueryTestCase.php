@@ -478,6 +478,29 @@ abstract class RelationQueryTestCase extends ActiveRecordDbTestCase
 		$this->assertSame(['pass', 'shoot'], $this->sorted($eager->skills, 'skill_name'));
 	}
 
+	public function test_join_along_a_path_reads_columns_of_each_joined_table()
+	{
+		$expected = [];
+		foreach (RelPlayerRecord::query()->with('profile')->orderBy('player_id')->all() as $player) {
+			if ($player->team_id !== null && $player->profile !== null) {
+				$expected[] = $player->player_name;
+			}
+		}
+		$this->assertNotSame([], $expected);
+
+		$rows = RelTeamRecord::query()
+			->join('players.profile')
+			->select('team_name', 'players.player_name')
+			->whereNotNull('players.profile.player_id')
+			->orderBy('players.player_id')
+			->rows();
+		$this->assertSame($expected, array_column($rows, 'players.player_name'));
+
+		$teams = RelTeamRecord::query()->join('players.profile')->distinct()->all();
+		$this->assertContainsOnlyInstancesOf(RelTeamRecord::class, $teams);
+		$this->assertNotSame([], $teams);
+	}
+
 	public function test_rows_into_builds_typed_objects_from_the_values_of_the_driver()
 	{
 		$list = RelPlayerRecord::query()

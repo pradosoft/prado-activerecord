@@ -208,6 +208,13 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	/** @since 2.0.0 of prado-activerecord */
 	public const HAS_MANY_THROUGH = 'HAS_MANY_THROUGH';
 
+	/**
+	 * A relation to one record of any of several classes: a type column names the
+	 * class and an id column holds the primary key.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public const MORPH_TO = 'MORPH_TO';
+
 	public const STATE_NEW = 0;
 	public const STATE_LOADED = 1;
 	public const STATE_DELETED = 2;

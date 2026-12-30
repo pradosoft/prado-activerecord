@@ -207,6 +207,8 @@ class TActiveRecordRelationContext
 				return new TActiveRecordHasOne($this, $criteria);
 			case TActiveRecord::BELONGS_TO:
 				return new TActiveRecordBelongsTo($this, $criteria);
+			case TActiveRecord::MORPH_TO:
+				return new TActiveRecordMorphTo($this, $criteria);
 			case TActiveRecord::HAS_MANY_THROUGH:
 				return new TActiveRecordHasManyThrough($this, $criteria);
 			default:

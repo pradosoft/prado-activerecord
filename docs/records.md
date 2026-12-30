@@ -116,6 +116,41 @@ Finder conditions and dynamic finder names use the physical column names (`findB
 
 After an insert, a column with a sequence (auto-increment, serial) receives the last insert id.
 
+### Values the database generates
+
+`#[TRecordGenerated]` marks a property whose column the database sets: a default, a computed column, or a trigger. The record reads the value back after an insert. With `update: true` it reads the value after an update too. It is new in 2.0.
+
+```php
+class OrderRecord extends TActiveRecord
+{
+    public ?int $id = null;
+    public ?string $item = null;
+
+    #[TRecordGenerated]
+    public ?string $state = null;        // DEFAULT 'new'
+
+    #[TRecordGenerated(update: true)]
+    public ?float $total = null;         // a trigger sets it on every write
+}
+
+$order = new OrderRecord(['item' => 'pen']);
+$order->save();
+$order->state;    // 'new'
+```
+
+| Write | Driver | How the value is read |
+|---|---|---|
+| insert | PostgreSQL, SQLite 3.35 and later | the `INSERT` ends with `RETURNING`; no second statement |
+| insert | any other | a `SELECT` by primary key after the insert |
+| update | all | a `SELECT` by primary key after the update |
+
+- A generated property that is `null` is left out of the `INSERT` and is exempt from the `NOT NULL` check. A value the application sets is written.
+- `RETURNING` reports the row as the insert wrote it, with the values of defaults and `BEFORE` triggers. A value that an `AFTER` trigger writes is read only by the `SELECT` form.
+- The `SELECT` form needs a primary key (`ar_generated_key`).
+- An update that writes no column reads nothing.
+- `insertOrIgnore()`, `upsert()`, and the set-based writes of a query read nothing back.
+- The value passes through the cast and the scalar type of the property, and the record is unmodified after the read.
+
 A table whose metadata implements `IDataSchemalessTableInfo` and reports `isSchemaless()`, such as a document collection without a validator, is schemaless. Its values come from `getRecordColumnValues()`: the record's public properties that are not relations, keyed by property name. An insert leaves out `null` values; an update writes them, and the metadata's primary keys select the row.
 
 ### `saveOrFail()`

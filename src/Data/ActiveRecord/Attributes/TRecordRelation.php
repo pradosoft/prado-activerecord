@@ -133,9 +133,10 @@ abstract class TRecordRelation
 	/**
 	 * Returns the relation as an entry of `TActiveRecord::$RELATIONS`.
 	 * Trailing elements that are not set are left out, as in a handwritten entry.
+	 * @param ?string $recordClass
 	 * @return array the type, the record class, then the key, the condition, and the parameters.
 	 */
-	public function toRelationArray(): array
+	public function toRelationArray(?string $recordClass = null): array
 	{
 		if ($this->getInverse() !== null) {
 			return [$this->getType(), $this->getRecordClass(), $this->getKey(), $this->getCondition(), $this->getParameters(), $this->getInverse()];

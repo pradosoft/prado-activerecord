@@ -714,6 +714,10 @@ class TActiveRecordGateway extends \Prado\TComponent
 	{
 		$command = $this->getCommand($record);
 		$values = $this->getInsertValues($record);
+		$generated = $this->getGeneratedColumns($record, false);
+		if (count($generated) > 0 && $this->getSupportsReturning($record)) {
+			return $this->insertReturning($record, $values, $generated);
+		}
 		$this->beginInsert();
 		try {
 			$result = $command->insert($values);
@@ -722,10 +726,119 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		if ($result) {
 			$this->updatePostInsert($record, null, $insertId);
+			if (count($generated) > 0) {
+				$this->readGeneratedValues($record, $generated);
+			}
 			$this->updateRecordKeys($record, $this->getCommand($record)->getTableInfo());
 			$record->acceptRecordChanges();
 		}
 		return $result;
+	}
+
+	/**
+	 * @param TActiveRecord $record a record.
+	 * @param bool $update true for the columns an update reads back, false for those an insert reads back.
+	 * @return string[] the columns of the properties with {@see Attributes\TRecordGenerated}.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getGeneratedColumns(TActiveRecord $record, bool $update): array
+	{
+		$properties = $record::getRecordDefinition()->getGeneratedProperties();
+		if (count($properties) === 0) {
+			return [];
+		}
+		$mapping = array_change_key_case($record::getRecordDefinition()->getColumnMapping());
+		$columns = [];
+		foreach ($this->getCommand($record)->getTableInfo()->getColumns() as $name => $column) {
+			$property = $mapping[strtolower((string) $name)] ?? (string) $name;
+			foreach ($properties as $generated => $onUpdate) {
+				if (strcasecmp($generated, $property) === 0 && (!$update || $onUpdate)) {
+					$columns[] = (string) $name;
+				}
+			}
+		}
+		return $columns;
+	}
+
+	/**
+	 * @param TActiveRecord $record a record.
+	 * @return bool true when an INSERT of the record's connection takes a `RETURNING`
+	 *   clause: PostgreSQL, and SQLite from version 3.35.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getSupportsReturning(TActiveRecord $record): bool
+	{
+		$connection = $record->getDbConnection();
+		if (!$connection instanceof TDbConnection) {
+			return false;
+		}
+		return match ($connection->getDriverName()) {
+			'pgsql' => true,
+			'sqlite' => version_compare((string) $connection->getServerVersion(), '3.35.0', '>='),
+			default => false,
+		};
+	}
+
+	/**
+	 * Inserts a record with a statement that ends with `RETURNING`, and sets the
+	 * generated columns and the sequence columns from the row it returns.
+	 * @param TActiveRecord $record the new record.
+	 * @param array $values column => value to insert.
+	 * @param string[] $generated the generated columns.
+	 * @return int the number of rows written.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function insertReturning(TActiveRecord $record, array $values, array $generated): int
+	{
+		$command = $this->getCommand($record);
+		$tableInfo = $command->getTableInfo();
+		$returning = [];
+		foreach ($tableInfo->getColumns() as $name => $column) {
+			if ($column->hasSequence() || in_array((string) $name, $generated, true)) {
+				$returning[(string) $name] = $column->getColumnName();
+			}
+		}
+		$builder = $command->getBuilder();
+		$insert = $builder->createCommand($builder->createInsertCommand($values)->getText() . ' RETURNING ' . implode(', ', $returning));
+		$builder->bindColumnValues($insert, $values);
+		$command->onCreateCommand($insert, new TSqlCriteria(null, $values));
+		$row = $insert->queryRow();
+		$command->onExecuteCommand($insert, is_array($row) ? 1 : 0);
+		if (!is_array($row)) {
+			return 0;
+		}
+		$row = array_change_key_case($row);
+		foreach (array_keys($returning) as $name) {
+			$record->setColumnValue($name, $row[strtolower($name)] ?? null);
+		}
+		$this->updateRecordKeys($record, $tableInfo);
+		$record->acceptRecordChanges();
+		return 1;
+	}
+
+	/**
+	 * Reads generated columns of the record's row with a SELECT by primary key.
+	 * @param TActiveRecord $record the written record.
+	 * @param string[] $columns the columns to read.
+	 * @throws TActiveRecordException when the table has no primary key (`ar_generated_key`).
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function readGeneratedValues(TActiveRecord $record, array $columns): void
+	{
+		$command = $this->getCommand($record);
+		$tableInfo = $command->getTableInfo();
+		$keys = $this->getPrimaryKeyValues($record);
+		if (count($keys) === 0) {
+			throw new TActiveRecordException('ar_generated_key', $record::class, $columns[0]);
+		}
+		$row = $command->find($this->createRowCriteria($tableInfo, $keys));
+		if (!is_array($row)) {
+			return;
+		}
+		$row = array_change_key_case($row);
+		foreach ($columns as $name) {
+			$record->setColumnValue($name, $row[strtolower($name)] ?? null);
+		}
 	}
 
 	/**
@@ -792,11 +905,16 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return array_filter($record->getRecordColumnValues(), fn ($value) => $value !== null);
 		}
 		$versionColumn = $this->getVersionColumn($record, $tableInfo);
+		$generated = $this->getGeneratedColumns($record, false);
 		foreach ($tableInfo->getColumns() as $name => $column) {
 			if ($column->getIsExcluded() || !$record->hasRecordColumn($name)) {
 				continue;
 			}
 			$value = $record->getColumnValue($name);
+			if ($value === null && in_array((string) $name, $generated, true)) {
+				// The database sets the column.
+				continue;
+			}
 			if ($value === null && $name === $versionColumn) {
 				$record->setColumnValue($name, 1);
 				$value = 1;
@@ -922,6 +1040,9 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		if ($result) {
 			$record->setRecordKeys($current);
+			if (count($generated = $this->getGeneratedColumns($record, true)) > 0) {
+				$this->readGeneratedValues($record, $generated);
+			}
 			$record->acceptRecordChanges();
 		}
 		return $result;

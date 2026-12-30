@@ -19,6 +19,7 @@ use Prado\Data\ActiveRecord\Attributes\TRecordCreatedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordCreatedBy;
 use Prado\Data\ActiveRecord\Attributes\TRecordDeletedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordEventHandler;
+use Prado\Data\ActiveRecord\Attributes\TRecordGenerated;
 use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedAt;
 use Prado\Data\ActiveRecord\Attributes\TRecordUpdatedBy;
 use Prado\Data\ActiveRecord\Attributes\TRecordUuid;
@@ -72,6 +73,8 @@ class TActiveRecordDefinition
 	private array $_propertyNames = [];
 	/** @var array<string, string> */
 	private array $_scalarPropertyTypes = [];
+	/** @var array<string, bool> property name => whether an update reads it too */
+	private array $_generatedProperties = [];
 	/** @var array<string, int> property name => UUID version */
 	private array $_uuidProperties = [];
 	/** @var array<string, string[]> lower case event name => method names */
@@ -146,6 +149,9 @@ class TActiveRecordDefinition
 				}
 				$this->_versionProperty = $name;
 			}
+			foreach ($property->getAttributes(TRecordGenerated::class) as $attribute) {
+				$this->_generatedProperties[$name] = $attribute->newInstance()->getUpdate();
+			}
 			foreach ($property->getAttributes(TRecordUuid::class) as $attribute) {
 				$version = $attribute->newInstance()->getVersion();
 				if ($version !== 4 && $version !== 7) {
@@ -164,7 +170,7 @@ class TActiveRecordDefinition
 			$isRelation = false;
 			foreach ($property->getAttributes(TRecordRelation::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
 				$relation = $attribute->newInstance();
-				$attributeRelations[strtolower($name)] = [$name, $relation->toRelationArray()];
+				$attributeRelations[strtolower($name)] = [$name, $relation->toRelationArray($className)];
 				$isRelation = true;
 				if ($relation->getCascade()) {
 					$this->_cascadeRelations[] = $name;
@@ -328,6 +334,15 @@ class TActiveRecordDefinition
 	public function getScalarPropertyTypes(): array
 	{
 		return $this->_scalarPropertyTypes;
+	}
+
+	/**
+	 * @return array<string, bool> property name => whether an update reads the value
+	 *   too, for the properties with {@see TRecordGenerated}.
+	 */
+	public function getGeneratedProperties(): array
+	{
+		return $this->_generatedProperties;
 	}
 
 	/**

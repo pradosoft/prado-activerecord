@@ -15,7 +15,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Record Classes](records.md) | `TABLE` and `table()`, columns, insert or ignore and upsert, `finder()`, primary keys, record state, `copyFrom()`, `toArray()`, serialization, `InvalidFinderResult`, read-only records |
 | [Finders](finders.md) | `find`, `findAll`, `findByPk`, `findAllByPks`, `findBySql`, `count`, `deleteAll`, dynamic finders, parameter binding, `TActiveRecordCriteria` |
 | [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `chunk()`, `each()` and `stream()`, set-based `update()`, `insert()` and `delete()`, `join()`, `groupBy()` and `rows()`, `with()` and nested eager loading, `withCount()`, `rowsInto()`, relations as queries |
-| [Relations](relations.md) | `$RELATIONS`, the relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records, relations through other relations |
+| [Relations](relations.md) | `$RELATIONS`, the relation types, foreign key detection, `with<Relation>()`, lazy loading, saving related records, polymorphic relations, relations through other relations |
 | [Events](events.md) | `OnSaving`, `OnInsert`, `OnUpdate`, `OnDelete`, the after events `OnInserted`, `OnUpdated`, `OnSaved`, `OnDeleted`, `OnLoaded`, the command events, and their order during `save()` and `delete()` |
 | [Timestamps and Soft Delete](timestamps.md) | `TRecordCreatedAt`, `TRecordUpdatedAt`, `TRecordDeletedAt` (2.0): the times a write sets, soft `delete()`, `restore()`, `forceDelete()`, `withDeleted()` and `onlyDeleted()`; `TRecordUuid`, `TRecordCreatedBy`, `TRecordUpdatedBy` |
 | [Identity Map Session](session.md) | `TActiveRecord::session()` and `TActiveRecordSession` (2.0): one object per row, the refresh of an unmodified record, weak references |
@@ -72,6 +72,7 @@ The first element of a `$RELATIONS` entry is one of these `TActiveRecord` consta
 | `TActiveRecord::HAS_ONE` | `'HAS_ONE'` | One row of the related table holds a foreign key to this table. The property holds one record. |
 | `TActiveRecord::HAS_MANY` | `'HAS_MANY'` | Many rows of the related table hold a foreign key to this table. The property holds an array. |
 | `TActiveRecord::MANY_TO_MANY` | `'MANY_TO_MANY'` | An association table links the two tables. The property holds an array. |
+| `TActiveRecord::MORPH_TO` | `'MORPH_TO'` | A type column and an id column of this table name one record of any of several classes (2.0). Read-only. |
 | `TActiveRecord::HAS_MANY_THROUGH` | `'HAS_MANY_THROUGH'` | A path of other relations reaches the related table (2.0). The property holds an array and is read-only. |
 
 ---

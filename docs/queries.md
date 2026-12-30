@@ -287,6 +287,30 @@ TeamRecord::query()->leftJoin('players')->whereNull('players.id')->all();
 - A joined column takes the cast of its property in the related class.
 - Call `join()` before the first `relation.column` argument. A relation that is not joined throws `ar_query_unknown_join`.
 - A relation to the table of the query's own class throws `ar_query_join_self`. The join names tables without aliases.
+- A `HAS_MANY_THROUGH` or `MORPH_TO` relation has no join.
+
+### Joins along a path
+
+A path of relation names joins each relation along it: a relation of the class, then a relation of each class it reaches. A column of a joined table is named after the whole path to it.
+
+```php
+// players whose team is in Chile
+PlayerRecord::query()->join('team.country')->where('team.country.name', 'Chile')->all();
+
+// one row per badge, with the names along the way
+CountryRecord::query()
+    ->join('teams.players.badges')
+    ->select('name', 'teams.name', 'teams.players.name', 'teams.players.badges.label')
+    ->rows();
+```
+
+| Rule | Detail |
+|---|---|
+| Join type | `join()` and `leftJoin()` apply to every relation of the path that is not joined yet |
+| A relation joined earlier | joins once; `join('team')->join('team.country')` adds the country only |
+| Column name | `team.country.name`; the path matches without regard to case |
+| Row key of `rows()` | the name as selected, `teams.players.name`; `rowsInto()` reads it as `teams_players_name` |
+| A table that the query already reads | `ar_query_join_table`; the join names tables without aliases, so a table joins once |
 - `distinct()` with an ordering by a joined column is rejected by PostgreSQL, SQL Server, and Oracle, because the ordered column is not in the select list.
 - `count()`, `exists()`, `sum()`, `avg()`, `min()`, and `max()` run over the joined rows. `count()` with `distinct()` counts the distinct records.
 - `delete()` and `toCriteria()` throw `ar_query_compound` on a query with a join, a group, a select list, or `distinct()`.

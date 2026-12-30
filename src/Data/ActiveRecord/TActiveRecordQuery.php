@@ -372,9 +372,18 @@ class TActiveRecordQuery
 	 * columns of its own table. A join to a relation of several records repeats a
 	 * record once per match; {@see distinct()} returns it once. A `MANY_TO_MANY`
 	 * relation joins its association table and the related table.
-	 * @param string $relation the relation name.
-	 * @throws TActiveRecordException when the class declares no such relation, or the
-	 *   relation refers to the table of the query's class (`ar_query_join_self`).
+	 *
+	 * A path joins each relation along it, and a column of its last table is named
+	 * after the whole path:
+	 * ```php
+	 * PlayerRecord::query()->join('team.country')->where('team.country.name', 'Chile')->all();
+	 * ```
+	 * The SQL names each table without an alias, so a table joins once in a query.
+	 * @param string $relation the relation name, or relation names delimited by dots:
+	 *   a relation of the class, then a relation of each class it reaches.
+	 * @throws TActiveRecordException when a class declares no such relation, the
+	 *   relation refers to the table of the query's class (`ar_query_join_self`), or
+	 *   the query already reads the table (`ar_query_join_table`).
 	 * @return $this
 	 */
 	public function join(string $relation): static
@@ -613,21 +622,31 @@ class TActiveRecordQuery
 	private function addJoin(string $relation, string $type): static
 	{
 		$finder = $this->getRecordFinder();
-		$definition = $finder->getRecordRelation($relation);
-		$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $relation, $definition[1] ?? null);
-		$handler = $context->getRelationHandler();
-		$key = strtolower((string) $context->getProperty());
-		if (!isset($this->_joins[$key])) {
-			[$sql, $condition, $parameters] = $handler->createJoin($type);
-			$on = $this->createRawCondition((string) $condition, $parameters);
-			$foreign = $context->getForeignRecordFinder();
-			$sql .= $on === '' ? '' : ' AND ' . $on;
-			if (($deleted = $foreign->getRecordGateway()->getDeletedAtColumn($foreign)) !== null) {
-				// The rows a soft-deleting related class has deleted do not join.
+		$key = '';
+		foreach (explode('.', $relation) as $name) {
+			$name = trim($name);
+			$definition = $finder->getRecordRelation($name);
+			$context = new TActiveRecordRelationContext($finder, $definition[0] ?? $name, $definition[1] ?? null);
+			$handler = $context->getRelationHandler();
+			$key .= ($key === '' ? '' : '.') . strtolower((string) $context->getProperty());
+			if (!isset($this->_joins[$key])) {
+				[$sql, $condition, $parameters] = $handler->createJoin($type);
+				$foreign = $context->getForeignRecordFinder();
 				$tableInfo = $foreign->getRecordTableInfo();
-				$sql .= ' AND ' . $tableInfo->getTableFullName() . '.' . $tableInfo->getColumn($deleted)->getColumnName() . ' IS NULL';
+				$table = $tableInfo->getTableFullName();
+				// The SQL names each table without an alias, so a table joins once.
+				if (in_array($table, [$this->getTableInfo()->getTableFullName(), ...array_column($this->_joins, 'table')], true)) {
+					throw new TActiveRecordException('ar_query_join_table', $key, $table, $this->getRecordFinder()::class);
+				}
+				$on = $this->createRawCondition((string) $condition, $parameters);
+				$sql .= $on === '' ? '' : ' AND ' . $on;
+				if (($deleted = $foreign->getRecordGateway()->getDeletedAtColumn($foreign)) !== null) {
+					// The rows a soft-deleting related class has deleted do not join.
+					$sql .= ' AND ' . $table . '.' . $tableInfo->getColumn($deleted)->getColumnName() . ' IS NULL';
+				}
+				$this->_joins[$key] = ['sql' => $sql, 'finder' => $foreign, 'table' => $table];
 			}
-			$this->_joins[$key] = ['sql' => $sql, 'finder' => $foreign];
+			$finder = $this->_joins[$key]['finder'];
 		}
 		return $this;
 	}
@@ -2118,6 +2137,9 @@ class TActiveRecordQuery
 			$criteria = null;
 			if ($definition !== null && $node['refine'] !== null && $context->getRelationType() === TActiveRecord::HAS_MANY_THROUGH) {
 				throw new TActiveRecordException('ar_relation_through_query', $name, $finder::class);
+			}
+			if ($definition !== null && $context->getRelationType() === TActiveRecord::MORPH_TO && ($node['refine'] !== null || count($node['children']) > 0)) {
+				throw new TActiveRecordException('ar_relation_morph_query', $name, $finder::class);
 			}
 			if ($definition !== null && $node['refine'] !== null) {
 				$query = new static($context->getForeignRecordFinder());

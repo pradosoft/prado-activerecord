@@ -47,6 +47,9 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 - `#[TRecordCreatedBy]` and `#[TRecordUpdatedBy]` set a property to the identity of the current user, on insert and on a write of another column. `TActiveRecordManager::setUserIdProvider()` takes the function that names the user; without one the name of the application user is used. A record class overrides `getRecordUserId()`.
 - `TActiveRecordQuery::rowsInto(PlayerSummary::class)` returns an object of any class for each row of `rows()`, through constructor parameters or public properties of the names of the row values, with scalar, backed enum, and date types converted.
 - `TActiveRecord::convertScalarValue()` is public.
+- Polymorphic relations. `#[TMorphTo('subject', ['post' => PostRecord::class])]` reads one record of any of several classes from a type column and an id column, with one query per class for a whole result. `#[TMorphMany(CommentRecord::class, 'subject', 'post')]` and `#[TMorphOne(...)]` read the records that point back. `MORPH_TO` is read-only and has no query, join, or count (`ar_relation_morph_query`).
+- `TActiveRecordQuery::join('team.country')` and `leftJoin()` join along a path of relations. A column of a joined table is named after the path: `team.country.name`. A table that the query already reads throws `ar_query_join_table`.
+- `#[TRecordGenerated]` marks a property whose column the database sets. An insert reads the value back, with `RETURNING` on PostgreSQL and on SQLite 3.35 and later and with a SELECT by primary key elsewhere. `update: true` reads it after an update too.
 - `docs/upgrading.md`, the guide from 1.x to 2.0: changed behavior with the setting that restores each 1.x result, what to search for in an application, and the order to adopt the new features.
 
 ### Changed

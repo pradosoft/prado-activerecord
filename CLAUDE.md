@@ -82,14 +82,14 @@ src/
 │   ├── TActiveRecordLazyLoading.php  — enum: Batch | Single | Log | Exception
 │   ├── TActiveRecordQuery.php        — fluent query: where forms, orderBy, limit, with(), all/one/count/aggregates/delete, toCriteria
 │   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
-│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany, THasManyThrough; TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy, TRecordEventHandler
+│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany, THasManyThrough, TMorphTo, TMorphMany, TMorphOne; TRecordGenerated, TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy, TRecordEventHandler
 │   ├── Casts/                        — IRecordCast and TEnumCast, TDateTimeCast, TJsonCast: database value ↔ property value
 │   ├── TActiveRecordChangeEventParameter.php — OnSaving/OnInsert/OnUpdate/OnDelete parameter (IsValid)
 │   ├── TActiveRecordSavedEventParameter.php — OnInserted/OnUpdated/OnSaved parameter (Operation, ModifiedPropertyNames)
 │   ├── TActiveRecordInvalidFinderResult.php  — enum: Null | Exception
 │   ├── Exceptions/                   — TActiveRecordException, TActiveRecordConfigurationException, TActiveRecordStaleException, messages.txt
 │   ├── Migrations/                   — TMigration (up/down, execute) and TMigrationManager (version table, up, down, status, create)
-│   ├── Relations/                    — TActiveRecordRelation and HasMany, HasOne, BelongsTo, HasManyAssociation, RelationContext
+│   ├── Relations/                    — TActiveRecordRelation and HasMany, HasOne, BelongsTo, HasManyAssociation, HasManyThrough, MorphTo, RelationContext
 │   └── Scaffold/                     — TScaffoldBase, TScaffoldListView, TScaffoldEditView, TScaffoldSearch, TScaffoldView (+ .tpl, style.css)
 │       └── InputBuilder/             — TScaffoldInputBase/Common and one T<Driver>ScaffoldInput per driver
 └── Shell/Actions/
