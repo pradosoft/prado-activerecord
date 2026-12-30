@@ -98,3 +98,9 @@ ar_connection_unknown							= The record manager has no connection named ''{0}''
 ar_connection_invalid							= The connection ''{0}'' is no data connection; give addConnection() a connection or a function that returns one.
 ar_connections_invalid							= The Connections property holds ''{0}''; each pair is name=moduleID.
 ar_query_join_connection						= Relation ''{0}'' reads ''{1}'' on another connection than ''{2}''; a join reads one database. Load it with with().
+ar_schema_driver									= The schema builder has no SQL for the driver ''{0}''; write the statement with execute().
+ar_schema_name										= ''{0}'' is not a valid name for the schema builder; use letters, digits, and underscores, starting with a letter or an underscore.
+ar_schema_type										= ''{0}'' is no column type of the schema builder for the column ''{1}''. The types: {2}.
+ar_schema_no_columns								= The table ''{0}'' has no columns; add them in the function given to createTable().
+ar_schema_unsupported							= The schema builder cannot run {0} on the driver ''{1}''; write the statement with execute().
+ar_schema_on_delete								= ''{0}'' is no action for a deleted row; use cascade, set null, restrict, or no action.

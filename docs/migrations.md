@@ -47,7 +47,119 @@ Methods of `TMigration`:
 | `getDriverName()` | The PDO driver name in lower case, such as `mysql`, `pgsql`, `sqlite`, `sqlsrv`, `oci`, `firebird`, `ibm`. |
 | `getUseTransaction()` | Whether the migration runs in a transaction. See [Transactions](#transactions). |
 
-The statements are SQL of the application's database. The package has no schema builder; a migration that serves several databases branches on `getDriverName()`.
+`execute()` runs SQL of the application's database. `getSchema()` returns the schema builder, which writes the statement of each driver; see [The Schema Builder](#the-schema-builder). A statement the builder does not cover branches on `getDriverName()`.
+
+---
+
+## The Schema Builder
+
+`TMigration::getSchema()` returns a `TSchemaBuilder` on the connection of the migration. It creates, changes, and drops tables on MySQL, SQLite, PostgreSQL, SQL Server, Firebird, Oracle, and DB2.
+
+```php
+use Prado\Data\ActiveRecord\Migrations\TMigration;
+use Prado\Data\ActiveRecord\Migrations\TSchemaTable;
+
+class m20270301_090000_create_notes extends TMigration
+{
+    public function up(): void
+    {
+        $this->getSchema()->createTable('notes', function (TSchemaTable $table) {
+            $table->id();
+            $table->integer('author_id');
+            $table->string('title', 120);
+            $table->text('body')->nullable();
+            $table->boolean('pinned')->default(false);
+            $table->timestamps();
+            $table->index('author_id');
+            $table->foreign('author_id', 'authors', 'id', 'cascade');
+        });
+    }
+
+    public function down(): void
+    {
+        $this->getSchema()->dropTable('notes');
+    }
+}
+```
+
+### Columns
+
+| Method of the table | Column |
+|---|---|
+| `id($name = 'id')` | an integer that the database numbers, as the primary key |
+| `integer($name)`, `bigInteger($name)` | a whole number |
+| `string($name, $length = 255)` | text of up to `$length` characters |
+| `text($name)` | text of any length |
+| `boolean($name)` | true or false |
+| `decimal($name, $precision = 10, $scale = 2)` | an exact number |
+| `float($name)` | a double precision number |
+| `date($name)`, `dateTime($name)` | a date, or a date and time |
+| `binary($name)` | bytes |
+| `timestamps()` | the nullable `dateTime` columns `created_at` and `updated_at` |
+
+| Modifier of a column | Effect |
+|---|---|
+| `nullable()` | the column holds `NULL`; without it the column is `NOT NULL` |
+| `default($value)` | a default value: a string, a number, a boolean, or `null` |
+| `unique()` | a unique index on the column |
+| `primary()` | the column is part of the primary key |
+
+| Method of the table | Effect |
+|---|---|
+| `primary($columns)` | the primary key of several columns |
+| `index($columns, $name = null)`, `unique($columns, $name = null)` | an index |
+| `foreign($columns, $table, $references = 'id', $onDelete = null, $name = null)` | a foreign key; `$onDelete` is `cascade`, `set null`, `restrict`, or `no action` |
+
+### Statements
+
+| Method of the builder | Statement |
+|---|---|
+| `createTable($name, $define)` | `CREATE TABLE`, then `CREATE INDEX` for each index |
+| `dropTable($name)`, `dropTableIfExists($name)` | `DROP TABLE` |
+| `renameTable($name, $newName)` | the rename of the driver |
+| `addColumn($table, $name, $type, $length, $scale, $modify)` | `ALTER TABLE ... ADD`; `$modify` receives the column for its modifiers |
+| `dropColumn($table, $name)`, `renameColumn($table, $name, $newName)` | the statement of the driver |
+| `createIndex($table, $columns, $name = null, $unique = false)`, `dropIndex($table, $name)` | `CREATE INDEX`, `DROP INDEX` |
+| `addForeignKey($table, $columns, $references, $referenceColumns = 'id', $onDelete = null, $name = null)`, `dropForeignKey($table, $name)` | `ALTER TABLE ... ADD CONSTRAINT`, and its drop |
+| `hasTable($name)`, `hasColumn($table, $name)` | read the database; no statement changes it |
+
+```php
+$schema = $this->getSchema();
+$schema->addColumn('notes', 'rating', 'integer', modify: fn ($column) => $column->default(0));
+$schema->createIndex('notes', ['author_id', 'rating']);
+$schema->renameColumn('notes', 'rating', 'stars');
+$schema->dropIndex('notes', 'notes_author_id_rating_idx');
+```
+
+Each statement has a `get...Sql()` method that returns the SQL without running it, such as `getCreateTableSql()` and `getAddColumnSql()`.
+
+### Types by driver
+
+| Type | MySQL | SQLite | PostgreSQL | SQL Server | Firebird | Oracle | DB2 |
+|---|---|---|---|---|---|---|---|
+| `integer` | INT | INTEGER | INTEGER | INT | INTEGER | NUMBER(10) | INTEGER |
+| `bigInteger` | BIGINT | INTEGER | BIGINT | BIGINT | BIGINT | NUMBER(19) | BIGINT |
+| `string` | VARCHAR(n) | VARCHAR(n) | VARCHAR(n) | NVARCHAR(n) | VARCHAR(n) | VARCHAR2(n) | VARCHAR(n) |
+| `text` | TEXT | TEXT | TEXT | NVARCHAR(MAX) | BLOB SUB_TYPE TEXT | CLOB | CLOB |
+| `boolean` | TINYINT(1) | INTEGER | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
+| `decimal` | DECIMAL(p,s) | NUMERIC(p,s) | NUMERIC(p,s) | DECIMAL(p,s) | DECIMAL(p,s) | NUMBER(p,s) | DECIMAL(p,s) |
+| `float` | DOUBLE | REAL | DOUBLE PRECISION | FLOAT | DOUBLE PRECISION | BINARY_DOUBLE | DOUBLE |
+| `date` | DATE | DATE | DATE | DATE | DATE | DATE | DATE |
+| `dateTime` | DATETIME | DATETIME | TIMESTAMP | DATETIME2 | TIMESTAMP | TIMESTAMP | TIMESTAMP |
+| `binary` | LONGBLOB | BLOB | BYTEA | VARBINARY(MAX) | BLOB | BLOB | BLOB |
+
+The `id` column is `AUTO_INCREMENT` on MySQL, `AUTOINCREMENT` on SQLite, `SERIAL` on PostgreSQL, `IDENTITY` on SQL Server, and `GENERATED BY DEFAULT AS IDENTITY` on Firebird 3, Oracle 12c, and DB2.
+
+### Rules
+
+- Names are written without quotes. Firebird, Oracle, and DB2 store them in upper case and PostgreSQL in lower case, and each reads them back without regard to case. A name holds letters, digits, and underscores, and a table name may carry a schema (`ar_schema_name`). A reserved word of the database is no usable name.
+- An index or a constraint without a name gets one from the table and the columns: `notes_author_id_idx`, `notes_slug_uq`, `notes_author_id_fk`. A name over 30 characters is cut and ends with a hash, so every driver takes it.
+- A column added to a table that holds rows needs `nullable()` or a default.
+- `id` is a column of `createTable()` only (`ar_schema_unsupported` in `addColumn()`).
+- SQLite adds a foreign key only in `createTable()`; `addForeignKey()` and `dropForeignKey()` throw `ar_schema_unsupported` there. Firebird renames no table.
+- On DB2, `dropColumn()` also reorganizes the table, which DB2 requires before the next statement on it.
+- The builder changes no column type and no default of an existing column; write those with `execute()`.
+- A record class reads the columns of its table once per process. A process that changes a table and then uses its record class reads the old columns.
 
 ---
 

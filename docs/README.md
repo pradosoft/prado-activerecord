@@ -22,7 +22,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Transactions](transactions.md) | `transaction()` (2.0): commit and rollback of a function, savepoints for nested calls, retry after a deadlock, `lockForUpdate()`, the statements per driver |
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |
 | [Command Line](cli.md) | `prado-cli activerecord/generate` and `activerecord/generate-all` |
-| [Migrations](migrations.md) | `TMigration`, `prado-cli migrate/status`, `up`, `down`, and `create`, the version table, transactions per database, `TMigrationManager` (2.0) |
+| [Migrations](migrations.md) | `TMigration`, `prado-cli migrate/status`, `up`, `down`, and `create`, the schema builder, the version table, transactions per database, `TMigrationManager` (2.0) |
 
 ## TActiveRecord Quick Reference
 

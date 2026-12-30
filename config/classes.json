@@ -69,5 +69,8 @@
 	"TActiveRecordAction": "Prado\\Shell\\Actions\\TActiveRecordAction",
 	"TActiveRecordMigrationAction": "Prado\\Shell\\Actions\\TActiveRecordMigrationAction",
 	"TMigration": "Prado\\Data\\ActiveRecord\\Migrations\\TMigration",
-	"TMigrationManager": "Prado\\Data\\ActiveRecord\\Migrations\\TMigrationManager"
+	"TMigrationManager": "Prado\\Data\\ActiveRecord\\Migrations\\TMigrationManager",
+	"TSchemaBuilder": "Prado\\Data\\ActiveRecord\\Migrations\\TSchemaBuilder",
+	"TSchemaColumn": "Prado\\Data\\ActiveRecord\\Migrations\\TSchemaColumn",
+	"TSchemaTable": "Prado\\Data\\ActiveRecord\\Migrations\\TSchemaTable"
 }

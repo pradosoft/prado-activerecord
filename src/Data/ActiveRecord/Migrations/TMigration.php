@@ -50,6 +50,26 @@ use Prado\Data\TDbConnection;
 abstract class TMigration extends \Prado\TComponent
 {
 	private ?TDbConnection $_connection = null;
+	private ?TSchemaBuilder $_schema = null;
+
+	/**
+	 * Returns the schema builder of the migration's connection, which creates, changes,
+	 * and drops tables with the SQL of the driver.
+	 * ```php
+	 * $this->getSchema()->createTable('notes', function (TSchemaTable $table) {
+	 *     $table->id();
+	 *     $table->string('title', 120);
+	 * });
+	 * ```
+	 * @return TSchemaBuilder the builder.
+	 */
+	public function getSchema(): TSchemaBuilder
+	{
+		if ($this->_schema === null || $this->_schema->getDbConnection() !== $this->getDbConnection()) {
+			$this->_schema = new TSchemaBuilder($this->getDbConnection());
+		}
+		return $this->_schema;
+	}
 
 	/**
 	 * Applies the change.

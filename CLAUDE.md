@@ -88,7 +88,7 @@ src/
 │   ├── TActiveRecordSavedEventParameter.php — OnInserted/OnUpdated/OnSaved parameter (Operation, ModifiedPropertyNames)
 │   ├── TActiveRecordInvalidFinderResult.php  — enum: Null | Exception
 │   ├── Exceptions/                   — TActiveRecordException, TActiveRecordConfigurationException, TActiveRecordStaleException, messages.txt
-│   ├── Migrations/                   — TMigration (up/down, execute) and TMigrationManager (version table, up, down, status, create)
+│   ├── Migrations/                   — TMigration (up/down, execute, getSchema), TMigrationManager (version table, up, down, status, create), TSchemaBuilder with TSchemaTable and TSchemaColumn (driver SQL for create, alter, drop)
 │   ├── Relations/                    — TActiveRecordRelation and HasMany, HasOne, BelongsTo, HasManyAssociation, HasManyThrough, MorphTo, RelationContext
 │   └── Scaffold/                     — TScaffoldBase, TScaffoldListView, TScaffoldEditView, TScaffoldSearch, TScaffoldView (+ .tpl, style.css)
 │       └── InputBuilder/             — TScaffoldInputBase/Common and one T<Driver>ScaffoldInput per driver
