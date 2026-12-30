@@ -103,6 +103,54 @@ class GvFixedUuid extends TActiveRecord
 	}
 }
 
+class GvUser implements \Prado\Security\IUser
+{
+	private bool $guest = true;
+
+	public function getName()
+	{
+		return 'joe';
+	}
+
+	public function setName($value)
+	{
+	}
+
+	public function getIsGuest()
+	{
+		return $this->guest;
+	}
+
+	public function setIsGuest($value)
+	{
+		$this->guest = $value;
+	}
+
+	public function getRoles()
+	{
+		return [];
+	}
+
+	public function setRoles($value)
+	{
+	}
+
+	public function isInRole($role)
+	{
+		return false;
+	}
+
+	public function saveToString()
+	{
+		return '';
+	}
+
+	public function loadFromString($string)
+	{
+		return $this;
+	}
+}
+
 class GvBadVersion extends TActiveRecord
 {
 	public const TABLE = 'gv_doc';
@@ -266,6 +314,53 @@ class TActiveRecordGeneratedValueTest extends TestCase
 		$this->assertSame('zed', $row['created_by']);
 		$this->assertSame('ann', $row['updated_by']);
 		$this->assertMatchesRegularExpression(sprintf(self::UUID, 7), $row['public_id']);
+	}
+
+	public function testQueryInsert_ofAClassWithoutUserPropertiesAndWithAGivenUuid()
+	{
+		$this->assertSame(1, GvFixedUuid::query()->insert([['title' => 'a']]));
+		$this->assertSame('fixed-id', $this->row('SELECT id FROM gv_doc')['id']);
+
+		$sql = [];
+		$handler = function ($sender, $param) use (&$sql) {
+			$sql[] = $param->getCommand()->getText();
+		};
+		$gateway = TActiveRecordManager::getInstance()->getRecordGateway();
+		$gateway->OnCreateCommand[] = $handler;
+		try {
+			GvDoc::query()->insert([['id' => 'given', 'title' => 'b', 'created_by' => 'zed']]);
+		} finally {
+			$gateway->OnCreateCommand->remove($handler);
+		}
+		$this->assertCount(1, $sql);
+		$columns = substr($sql[0], 0, (int) stripos($sql[0], 'VALUES'));
+		$this->assertSame(1, preg_match_all('/\bid\b/', $columns), 'A named UUID column is written once.');
+		$this->assertSame(1, preg_match_all('/\bcreated_by\b/', $columns));
+		$this->assertSame(1, preg_match_all('/\bpublic_id\b/', $columns));
+	}
+
+	public function testManager_fallsBackToTheApplicationUser()
+	{
+		$manager = TActiveRecordManager::getInstance();
+		$manager->setUserIdProvider(null);
+		$application = \Prado\Prado::getApplication();
+		$previous = \Prado\Test\Unit\PradoUnit::getProp($application, '_user');
+		$user = new GvUser();
+		try {
+			$application->setUser($user);
+			$this->assertNull($manager->getCurrentUserId(), 'A guest is no user.');
+
+			$user->setIsGuest(false);
+			$this->assertSame('joe', $manager->getCurrentUserId());
+			$doc = new GvDoc(['title' => 'one']);
+			$doc->save();
+			$this->assertSame('joe', $doc->created_by);
+
+			$manager->setUserIdProvider(fn () => 'provider');
+			$this->assertSame('provider', $manager->getCurrentUserId());
+		} finally {
+			\Prado\Test\Unit\PradoUnit::setProp($application, '_user', $previous);
+		}
 	}
 
 	public function testInvalidVersion_throws()

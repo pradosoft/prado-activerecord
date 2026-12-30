@@ -80,22 +80,28 @@ class IpArrayTeam extends IpRecord
 	public const TABLE = 'ip_team';
 	public static $RELATIONS = [
 		'players' => [self::HAS_MANY, IpArrayPlayer::class, 'team_id', null, [], 'team'],
+		'plain' => [self::HAS_MANY, IpArrayPlayer::class, 'team_id', null, [], ''],
 	];
 
 	public $id;
 	public $name;
 	public $players = [];
+	public $plain = [];
 }
 
 class IpArrayPlayer extends IpRecord
 {
 	public const TABLE = 'ip_player';
-	public static $RELATIONS = ['team' => [self::BELONGS_TO, IpArrayTeam::class, 'team_id']];
+	public static $RELATIONS = [
+		'team' => [self::BELONGS_TO, IpArrayTeam::class, 'team_id'],
+		'owner' => [self::BELONGS_TO, IpArrayTeam::class, 'team_id', null, [], ''],
+	];
 
 	public $id;
 	public $team_id;
 	public $name;
 	public $team;
+	public $owner;
 }
 
 class IpBadInverse extends IpRecord
@@ -256,6 +262,11 @@ class TActiveRecordInverseAndProjectionTest extends TestCase
 
 		$this->assertCount(2, $team->players);
 		$this->assertSame($team, $team->players[0]->team);
+
+		$plain = IpArrayTeam::finder()->withPlain()->findByPk(1);
+		$this->assertCount(2, $plain->plain, 'An empty name is no inverse.');
+		$this->assertNull($plain->plain[0]->team);
+		$this->assertSame('reds', IpArrayPlayer::finder()->withOwner()->findByPk(1)->owner->name);
 	}
 
 	public function testInverse_errors()

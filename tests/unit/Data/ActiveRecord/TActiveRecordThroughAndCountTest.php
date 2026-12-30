@@ -183,6 +183,9 @@ class TcPlainCountry extends TcRecord
 		'users' => [self::HAS_MANY, TcUser::class, 'country_id'],
 		'posts' => [self::HAS_MANY_THROUGH, TcPost::class, 'users.posts'],
 		'nopath' => [self::HAS_MANY_THROUGH, TcPost::class],
+		'spaced' => [self::HAS_MANY_THROUGH, TcPost::class, ' users . posts '],
+		'gap' => [self::HAS_MANY_THROUGH, TcPost::class, 'users..posts'],
+		'tail' => [self::HAS_MANY_THROUGH, TcPost::class, 'users.'],
 	];
 
 	public $id;
@@ -190,6 +193,9 @@ class TcPlainCountry extends TcRecord
 	public $users = [];
 	public $posts = [];
 	public $nopath = [];
+	public $spaced = [];
+	public $gap = [];
+	public $tail = [];
 }
 
 /**
@@ -236,6 +242,8 @@ class TActiveRecordThroughAndCountTest extends TestCase
 		$countries = TcCountry::query()->withCount('users', 'activeUsers')->orderBy('id')->all();
 
 		$this->assertCount(3, $this->sql);
+		$this->assertMatchesRegularExpression('/\bIN\s*\(/i', $this->sql[1], 'The count reads the records of the result only.');
+		$this->assertStringNotContainsStringIgnoringCase(' OR ', $this->sql[1]);
 		$this->assertSame([2, 2, 0], array_map(fn ($country) => $country->getRelationCount('users'), $countries));
 		$this->assertSame([1, 2, 0], array_map(fn ($country) => $country->getRelationCount('activeUsers'), $countries));
 		$this->assertSame(2, $countries[0]->getRelationCount('USERS'));
@@ -261,6 +269,7 @@ class TActiveRecordThroughAndCountTest extends TestCase
 		$this->assertSame(['users'], array_keys($query->getWithCount()));
 		$this->assertInstanceOf(\Closure::class, $query->getWithCount()['users']);
 		$this->assertSame(['users' => null], TcCountry::query()->withCount(['users'])->withCount('users')->getWithCount());
+		$this->assertInstanceOf(\Closure::class, $query->withCount('users')->getWithCount()['users'], 'A later name keeps the function.');
 	}
 
 	public function testWithCount_onOneChunkEachAndWithRelations()
@@ -287,6 +296,14 @@ class TActiveRecordThroughAndCountTest extends TestCase
 	{
 		$pairs = TcPair::query()->withCount('items')->orderBy('a')->orderBy('b')->all();
 		$this->assertSame([1, 2], array_map(fn ($pair) => $pair->getRelationCount('items'), $pairs));
+		$this->assertCount(2, $this->sql);
+		$this->assertStringContainsStringIgnoringCase(' OR ', $this->sql[1], 'A composite key selects the records of the result by a group of conditions.');
+		$this->assertDoesNotMatchRegularExpression('/\bIN\s*\(/i', $this->sql[1]);
+
+		TcRecord::$conn->createCommand("INSERT INTO tc_pair VALUES (2, 1, 'two-one')")->execute();
+		TcRecord::$conn->createCommand('INSERT INTO tc_pair_item VALUES (4, 2, 1)')->execute();
+		$one = TcPair::query()->withCount('items')->where('a', 1)->orderBy('b')->all();
+		$this->assertSame([1, 2], array_map(fn ($pair) => $pair->getRelationCount('items'), $one));
 
 		$posts = TcPost::query()->withDeleted()->withCount('user')->orderBy('id')->all();
 		$this->assertCount(5, $posts);
@@ -327,6 +344,7 @@ class TActiveRecordThroughAndCountTest extends TestCase
 			}
 		}
 		$this->assertSame([], TcCountry::query()->withCount('nothing')->where('id', 99)->all());
+		$this->assertCount(1, TcLog::query()->all(), 'A query without a count needs no primary key.');
 	}
 
 	public function testSetRelationCount()
@@ -334,7 +352,7 @@ class TActiveRecordThroughAndCountTest extends TestCase
 		$country = new TcCountry();
 		$country->setRelationCount('Users', 7);
 		$this->assertSame(7, $country->getRelationCount('users'));
-		$country->setRelationCount('users', null);
+		$country->setRelationCount('USERS', null);
 		$this->assertNull($country->getRelationCount('users'));
 	}
 
@@ -361,6 +379,20 @@ class TActiveRecordThroughAndCountTest extends TestCase
 		$this->assertSame(['admin', 'editor'], $this->names($north->roles));
 		$this->assertSame(['admin', 'editor'], $this->names($north->activeRoles));
 		$this->assertSame(['guest'], $this->names(TcCountry::finder()->findByPk(2)->roles));
+		$this->assertSame($north->users[0]->roles[1], $north->roles[1], 'The record that is reached first is the one in the result.');
+		$this->assertNotSame($north->users[1]->roles[0], $north->roles[1]);
+	}
+
+	public function testThrough_pathNamesAreTrimmedAndEmptyNamesDropped()
+	{
+		$this->assertSame(['a1', 'a2', 'b1'], $this->names(TcPlainCountry::finder()->withSpaced()->findByPk(1)->spaced, 'title'));
+		$this->assertSame(['a1', 'a2', 'b1'], $this->names(TcPlainCountry::finder()->withGap()->findByPk(1)->gap, 'title'));
+		try {
+			TcPlainCountry::finder()->withTail()->findByPk(1);
+			$this->fail('One name is no path.');
+		} catch (TActiveRecordException $e) {
+			$this->assertSame('ar_relation_through_path', $e->getErrorCode());
+		}
 	}
 
 	public function testThrough_eagerLoadAndNestedPaths()
