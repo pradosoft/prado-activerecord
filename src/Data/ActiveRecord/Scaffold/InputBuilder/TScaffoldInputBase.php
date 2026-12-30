@@ -47,6 +47,11 @@ use Prado\Exceptions\TConfigurationException;
  */
 class TScaffoldInputBase implements IScaffoldInput
 {
+	/**
+	 * @var array<int, string> the text of the default streams read so far, by resource id.
+	 */
+	private static array $_streamDefaults = [];
+
 	public const DEFAULT_ID = IScaffoldInput::DEFAULT_ID;
 
 	/**
@@ -287,6 +292,7 @@ class TScaffoldInputBase implements IScaffoldInput
 	 * | text in single quotes with a type, such as `'draft'::character varying` | the text without the quotes and the type: `draft` |
 	 * | a value in parentheses, such as `((3))` or `('draft')` | the value inside: `3`, `draft` |
 	 * | `NULL`, or `NULL` with a type, such as `NULL::character varying` | null |
+	 * | a stream, as DB2 reports every default | the text of the stream, read as the rows above |
 	 * | an SQL expression, see {@see getIsDefaultExpression()} | null; the server computes the value when the row is inserted |
 	 * | any other | the default as it is |
 	 * @param \Prado\Data\Common\TDbTableColumn $column the column metadata.
@@ -296,6 +302,9 @@ class TScaffoldInputBase implements IScaffoldInput
 	protected function getColumnDefaultValue($column)
 	{
 		$default = $column->getDefaultValue();
+		if (is_resource($default)) {
+			$default = $this->getStreamDefault($default);
+		}
 		if (!is_string($default)) {
 			return $default;
 		}
@@ -319,6 +328,22 @@ class TScaffoldInputBase implements IScaffoldInput
 			return is_numeric($text) ? $text : null;
 		}
 		return $default;
+	}
+
+	/**
+	 * Reads a default that the metadata reports as a stream. The text is kept by
+	 * the stream, because the stream of cached metadata is read once.
+	 * @param resource $stream the default value of a column.
+	 * @return string the text of the stream.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getStreamDefault($stream): string
+	{
+		$id = get_resource_id($stream);
+		if (!isset(self::$_streamDefaults[$id])) {
+			self::$_streamDefaults[$id] = (string) stream_get_contents($stream);
+		}
+		return self::$_streamDefaults[$id];
 	}
 
 	/**

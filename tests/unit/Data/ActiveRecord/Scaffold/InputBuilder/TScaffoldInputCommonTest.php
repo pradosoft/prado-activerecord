@@ -144,6 +144,27 @@ class TScaffoldInputCommonTest extends ScaffoldInputTestCase
 		$this->assertSame('given', $builder->callGetRecordPropertyValue($this->column('varchar', ['DefaultValue' => "'draft'"]), $this->newRecord(['value' => 'given'])));
 	}
 
+	public function testGetRecordPropertyValue_readsADefaultThatIsAStream()
+	{
+		$builder = new CommonScaffoldInputHarness();
+		$stream = function (string $text) {
+			$stream = fopen('php://memory', 'r+');
+			fwrite($stream, $text);
+			rewind($stream);
+			return $stream;
+		};
+		$text = $this->column('varchar', ['DefaultValue' => $stream("'draft'")]);
+		$time = $this->column('varchar', ['DefaultValue' => $stream('CURRENT TIMESTAMP')]);
+		$number = $this->column('varchar', ['DefaultValue' => $stream('3')]);
+
+		$this->assertSame('draft', $builder->callGetRecordPropertyValue($text, $this->newRecord()), 'DB2 reports a default as a stream.');
+		$this->assertSame('draft', $builder->callGetRecordPropertyValue($text, $this->newRecord()), 'A second read of the cached metadata gives the same text.');
+		$this->assertSame('draft', (new CommonScaffoldInputHarness())->callGetRecordPropertyValue($text, $this->newRecord()));
+		$this->assertNull($builder->callGetRecordPropertyValue($time, $this->newRecord()));
+		$this->assertSame('3', $builder->callGetRecordPropertyValue($number, $this->newRecord()));
+		$this->assertSame('3', $builder->callGetRecordPropertyValue($number, $this->newRecord()));
+	}
+
 	public static function expressionDefaultProvider(): array
 	{
 		return [

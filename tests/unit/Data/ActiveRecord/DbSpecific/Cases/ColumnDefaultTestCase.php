@@ -35,11 +35,20 @@ abstract class ColumnDefaultTestCase extends ActiveRecordDbTestCase
 			{
 				return $this->getColumnDefaultValue($column);
 			}
+
+			public function streamText($stream): string
+			{
+				return $this->getStreamDefault($stream);
+			}
 		};
 		foreach (TDbMetaData::getInstance(static::$connection)->getTableInfo('default_items')->getColumns() as $id => $column) {
 			if (strcasecmp((string) $id, $name) === 0) {
 				$raw = $column->getDefaultValue();
-				return [$raw, $raw === TDbTableColumn::UNDEFINED_VALUE ? null : $probe->inputDefault($column)];
+				$value = $raw === TDbTableColumn::UNDEFINED_VALUE ? null : $probe->inputDefault($column);
+				if (is_resource($raw)) {
+					$raw = 'the stream ' . var_export($probe->streamText($raw), true);
+				}
+				return [$raw, $value];
 			}
 		}
 		$this->fail('The metadata of default_items has no column ' . $name . '.');
@@ -47,7 +56,7 @@ abstract class ColumnDefaultTestCase extends ActiveRecordDbTestCase
 
 	private function describe(mixed $raw): string
 	{
-		return 'The metadata reports ' . var_export($raw, true) . '.';
+		return 'The metadata reports ' . (str_starts_with((string) (is_string($raw) ? $raw : ''), 'the stream ') ? $raw : var_export($raw, true)) . '.';
 	}
 
 	public function test_text_default_shows_without_sql_quotes()
