@@ -1408,4 +1408,116 @@ class TActiveRecordQueryTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame([['dan?', 'cat'], ['ben', 'ann']], array_map($this->names(...), iterator_to_array($query->chunk(2))));
 		$this->assertStringNotContainsString('"id" DESC, "id"', $this->sql[count($this->sql) - 2], 'A key that is ordered is not added again.');
 	}
+
+	// ----- empty IN lists and writes -----
+
+	/** Removes the rows that reference a player, so that a player can be deleted. */
+	private function freePlayers(): void
+	{
+		foreach (['qry_player_skill', 'qry_profile'] as $table) {
+			QryPlayer::finder()->getDbConnection()->createCommand('DELETE FROM ' . $table)->execute();
+		}
+	}
+
+	private function playerCount(): int
+	{
+		return (int) QryPlayer::finder()->count();
+	}
+
+	public static function matchEveryRowProvider(): array
+	{
+		return [
+			'not in' => [fn () => QryPlayer::query()->whereNotIn('id', [])],
+			'not in, generator' => [fn () => QryPlayer::query()->whereNotIn('id', (function () {
+				yield from [];
+			})())],
+			'two not in' => [fn () => QryPlayer::query()->whereNotIn('id', [])->whereNotIn('team_id', [])],
+			'or not in' => [fn () => QryPlayer::query()->where('id', 1)->orWhereNotIn('id', [])],
+			'not in or a condition' => [fn () => QryPlayer::query()->whereNotIn('id', [])->orWhere('id', 1)],
+			'in or not in' => [fn () => QryPlayer::query()->whereIn('id', [])->orWhereNotIn('id', [])],
+			'group' => [fn () => QryPlayer::query()->where(fn ($q) => $q->whereNotIn('id', []))],
+			'group with or' => [fn () => QryPlayer::query()->where(fn ($q) => $q->where('id', 1)->orWhereNotIn('id', []))],
+			'or group' => [fn () => QryPlayer::query()->where('id', 1)->orWhere(fn ($q) => $q->whereNotIn('id', []))],
+			'nested groups' => [fn () => QryPlayer::query()->where(fn ($q) => $q->where(fn ($r) => $r->whereNotIn('id', []))->whereNotIn('team_id', []))],
+		];
+	}
+
+	/**
+	 * @dataProvider matchEveryRowProvider
+	 */
+	public function testWrites_refuseAConditionThatAnEmptyNotInListMakesTrue(callable $query)
+	{
+		$this->assertCount(4, $query()->all(), 'The query reads every row.');
+		foreach ([
+			'ar_query_delete_unconditional' => [fn () => $query()->delete(), fn () => $query()->forceDelete()],
+			'ar_query_update_unconditional' => [fn () => $query()->update(['score' => 0])],
+		] as $code => $calls) {
+			foreach ($calls as $call) {
+				try {
+					$call();
+					$this->fail('No exception with the code ' . $code . '.');
+				} catch (TActiveRecordException $e) {
+					$this->assertSame($code, $e->getErrorCode());
+					$this->assertStringContainsString('QryPlayer', $e->getMessage());
+				}
+			}
+		}
+		$this->assertSame(4, $this->playerCount());
+		$this->assertSame(0, (int) QryPlayer::finder()->count('score = 0'));
+	}
+
+	public function testWrites_emptyNotInWithAConditionWritesTheMatchingRows()
+	{
+		$this->assertSame(1, QryPlayer::query()->where('id', 1)->whereNotIn('id', [])->update(['score' => 77]));
+		$this->assertSame(1, (int) QryPlayer::finder()->count('score = 77'));
+		$this->assertSame(1, QryPlayer::query()->whereNotIn('id', [])->where('id', 2)->update(['score' => 78]));
+		$this->assertSame(1, QryPlayer::query()->where(fn ($q) => $q->whereNotIn('id', [])->where('id', 3))->update(['score' => 79]));
+		$this->assertSame(1, QryPlayer::query()->where('id', 4)->where(fn ($q) => $q->whereNotIn('id', []))->update(['score' => 80]));
+		$this->assertSame([77, 78, 79, 80], array_map(fn ($player) => (int) $player->score, QryPlayer::query()->orderBy('id')->all()));
+
+		$this->freePlayers();
+		$this->assertSame(1, QryPlayer::query()->where('id', 1)->whereNotIn('id', [])->forceDelete());
+		$this->assertSame(1, QryPlayer::query()->where('id', 2)->whereNotIn('team_id', [])->delete());
+		$this->assertSame(2, $this->playerCount());
+	}
+
+	public function testWrites_emptyInListWritesNoRow()
+	{
+		$this->assertSame(0, QryPlayer::query()->whereIn('id', [])->update(['score' => 0]));
+		$this->assertSame(0, QryPlayer::query()->whereIn('id', [])->delete());
+		$this->assertSame(0, QryPlayer::query()->whereIn('id', [])->forceDelete());
+		$this->assertSame(0, QryPlayer::query()->where('id', 1)->whereIn('id', [])->delete());
+		$this->assertSame(0, QryPlayer::query()->whereNotIn('id', [])->whereIn('id', [])->delete());
+		$this->assertSame(0, QryPlayer::query()->where(fn ($q) => $q->where('id', 1)->whereIn('id', []))->delete());
+		$this->assertSame(4, $this->playerCount());
+		$this->assertSame(0, (int) QryPlayer::finder()->count('score = 0'));
+	}
+
+	public function testWrites_inOrAConditionWritesTheMatchingRows()
+	{
+		$this->freePlayers();
+		$this->assertSame(1, QryPlayer::query()->whereIn('id', [])->orWhere('id', 1)->delete());
+		$this->assertSame(1, QryPlayer::query()->where('id', 2)->orWhere(fn ($q) => $q->where('id', 3)->whereIn('id', []))->delete());
+		$this->assertSame(2, $this->playerCount());
+	}
+
+	public function testWrites_rawConditionStatesEveryRow()
+	{
+		$this->assertSame(4, QryPlayer::query()->whereRaw('1=1')->update(['score' => 5]));
+		$this->assertSame(4, QryPlayer::query()->whereNotIn('id', [])->whereRaw('1=1')->update(['score' => 6]));
+		$this->freePlayers();
+		$this->assertSame(4, QryPlayer::query()->whereRaw('1=1')->delete());
+		$this->assertSame(0, $this->playerCount());
+	}
+
+	public function testConstantGroups_readTheRowsAndBindNoStrayParameter()
+	{
+		$this->assertSame(['ann', 'ben', 'cat', 'dan?'], $this->names(QryPlayer::query()->where(fn ($q) => $q->where('name', 'ann')->orWhereNotIn('id', []))->orderBy('id')->all()));
+		$this->assertSame([], QryPlayer::query()->where(fn ($q) => $q->where('name', 'ann')->whereIn('id', []))->all());
+		$this->assertSame(['ben'], $this->names(QryPlayer::query()->where(fn ($q) => $q->where('name', 'ann')->orWhereNotIn('id', []))->where('name', 'ben')->all()));
+		$this->assertSame(['ben'], $this->names(QryPlayer::query()->where('name', 'ben')->orWhere(fn ($q) => $q->where('name', 'ann')->whereIn('id', []))->all()));
+		$this->assertSame(['ann'], $this->names(QryPlayer::query()->where(fn ($q) => $q->where('name', 'ann')->orWhereIn('id', []))->all()));
+		$this->assertSame(4, QryPlayer::query()->whereNotIn('id', [])->count());
+		$this->assertSame(0, QryPlayer::query()->whereIn('id', [])->count());
+	}
 }

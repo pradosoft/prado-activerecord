@@ -63,7 +63,7 @@ A name that is neither throws `TActiveRecordException` (`ar_query_unknown_column
 | `whereRaw('LENGTH(name) > ?', [3])` | the SQL text, in parentheses |
 
 - The operators are `=`, `<>`, `!=`, `<`, `<=`, `>`, `>=`, `LIKE`, and `NOT LIKE`. Any other throws `ar_query_invalid_operator`.
-- `whereIn()` with an empty list matches no row. `whereNotIn()` with an empty list matches every row.
+- `whereIn()` with an empty list matches no row. `whereNotIn()` with an empty list matches every row. `update()` and `delete()` refuse a query that an empty `whereNotIn()` list makes true for every row; see [Set-Based Writes](#set-based-writes).
 - A list longer than `TActiveRecordQuery::IN_LIST_SIZE` (1000) is written as several lists. Oracle accepts at most 1000 values in one list.
 
 ### AND and OR
@@ -224,6 +224,7 @@ Rules for all three:
 `update()` and `delete()`:
 
 - need a condition (`ar_query_update_unconditional`, `ar_delete_all_unconditional`); `whereRaw('1=1')` states every row
+- refuse a condition that is true for every row because a `whereNotIn()` list is empty (`ar_query_update_unconditional`, `ar_query_delete_unconditional`). `where('owner_id', 5)->whereNotIn('id', [])` still writes the rows of owner 5.
 - take no limit or offset (`ar_query_update_limit`, `ar_query_delete_limit`) and no join, group, select list, or `distinct()` (`ar_query_compound`)
 - return the row count of the driver; MySQL leaves out a row whose values did not change, unless the connection sets `PDO::MYSQL_ATTR_FOUND_ROWS`
 

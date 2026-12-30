@@ -84,6 +84,18 @@ class TActiveRecordQuery
 	 */
 	public const IN_LIST_SIZE = 1000;
 
+	/**
+	 * The condition of an empty {@see whereNotIn()} list, which every row matches.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected const MATCH_ALL = '1=1';
+
+	/**
+	 * The condition of an empty {@see whereIn()} list, which no row matches.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected const MATCH_NONE = '1=0';
+
 	/** The number of records whose relation one query of {@see withCount()} counts. */
 	public const COUNT_KEY_SIZE = 500;
 
@@ -206,7 +218,8 @@ class TActiveRecordQuery
 	}
 
 	/**
-	 * Adds `column NOT IN (values)`. An empty list matches every row.
+	 * Adds `column NOT IN (values)`. An empty list matches every row. {@see update()},
+	 * {@see delete()}, and {@see forceDelete()} refuse a query that only such lists make true.
 	 * @param string $column the column.
 	 * @param iterable<mixed> $values the values.
 	 * @return $this
@@ -1031,6 +1044,9 @@ class TActiveRecordQuery
 		if ($this->getLimit() !== null || $this->getOffset() !== null) {
 			throw new TActiveRecordException('ar_query_delete_limit', $this->getRecordFinder()::class);
 		}
+		if ($this->getConstantCondition() === true) {
+			throw new TActiveRecordException('ar_query_delete_unconditional', $this->getRecordFinder()::class);
+		}
 		return (int) $this->getRecordFinder()->deleteAll($this->createConditionCriteria());
 	}
 
@@ -1053,6 +1069,9 @@ class TActiveRecordQuery
 		}
 		if ($this->getLimit() !== null || $this->getOffset() !== null) {
 			throw new TActiveRecordException('ar_query_delete_limit', $finder::class);
+		}
+		if ($this->getConstantCondition() === true) {
+			throw new TActiveRecordException('ar_query_delete_unconditional', $finder::class);
 		}
 		$criteria = $this->createConditionCriteria();
 		if (trim((string) $criteria->getCondition()) === '') {
@@ -1083,7 +1102,7 @@ class TActiveRecordQuery
 		if ($this->getLimit() !== null || $this->getOffset() !== null) {
 			throw new TActiveRecordException('ar_query_update_limit', $finder::class);
 		}
-		if ($this->getConditionSql() === '') {
+		if ($this->getConditionSql() === '' || $this->getConstantCondition() === true) {
 			throw new TActiveRecordException('ar_query_update_unconditional', $finder::class);
 		}
 		$condition = $this->compile($this->getScopedConditionSql(), false);
@@ -1415,6 +1434,40 @@ class TActiveRecordQuery
 	}
 
 	/**
+	 * Tells whether the conditions give the same result for every row. An empty list
+	 * of {@see whereIn()} is false for every row, and one of {@see whereNotIn()} is true.
+	 * The other conditions depend on the row. The conditions combine in the order
+	 * they were added, as {@see getCondition()} writes them.
+	 *
+	 * | Earlier | Operator | Condition | Result |
+	 * |---|---|---|---|
+	 * | true | AND | true | true |
+	 * | false | AND | any | false |
+	 * | true | OR | any | true |
+	 * | false | OR | false | false |
+	 * | any other combination | | | null |
+	 *
+	 * @return ?bool true when every row matches, false when no row matches, null when
+	 *   the result depends on the row or the query has no condition.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getConstantCondition(): ?bool
+	{
+		$result = null;
+		foreach ($this->_conditions as $index => [$operator, $condition]) {
+			$value = $condition === self::MATCH_ALL ? true : ($condition === self::MATCH_NONE ? false : null);
+			if ($index === 0) {
+				$result = $value;
+			} elseif ($operator === 'AND') {
+				$result = ($result === false || $value === false) ? false : (($result === true && $value === true) ? true : null);
+			} else {
+				$result = ($result === true || $value === true) ? true : (($result === false && $value === false) ? false : null);
+			}
+		}
+		return $result;
+	}
+
+	/**
 	 * @return array<string, mixed> parameter name => bound value.
 	 */
 	public function getParameters(): array
@@ -1541,7 +1594,7 @@ class TActiveRecordQuery
 			$names[] = $this->addParameter($this->getDatabaseValue($column, $value));
 		}
 		if (count($names) === 0) {
-			return $not ? '1=1' : '1=0';
+			return $not ? self::MATCH_ALL : self::MATCH_NONE;
 		}
 		$lists = [];
 		foreach (array_chunk($names, self::IN_LIST_SIZE) as $chunk) {
@@ -1577,6 +1630,10 @@ class TActiveRecordQuery
 		$query->_joins = $this->_joins;
 		$group($query);
 		$this->_parameterIndex = $query->_parameterIndex;
+		if (($constant = $query->getConstantCondition()) !== null) {
+			// The group is true or false for every row. Its parameters are not bound.
+			return $constant ? self::MATCH_ALL : self::MATCH_NONE;
+		}
 		$this->_parameters = array_merge($this->_parameters, $query->_parameters);
 		$condition = $query->getConditionSql();
 		return $condition === '' ? '' : '(' . $condition . ')';

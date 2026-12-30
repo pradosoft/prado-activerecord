@@ -354,7 +354,7 @@ A query over the table of one record class. The methods that add a condition, an
 | `orWhere(Closure|array|string $column, mixed $operator = NULL, mixed $value = NULL): static` | Adds a condition that joins the earlier conditions with OR. |
 | `whereIn(string $column, iterable $values): static` | Adds `column IN (values)`. An empty list matches no row. A list longer than `IN_LIST_SIZE` is written as several IN lists. |
 | `orWhereIn(string $column, iterable $values): static` | Adds `column IN (values)` with OR. |
-| `whereNotIn(string $column, iterable $values): static` | Adds `column NOT IN (values)`. An empty list matches every row. |
+| `whereNotIn(string $column, iterable $values): static` | Adds `column NOT IN (values)`. An empty list matches every row. `update()`, `delete()`, and `forceDelete()` refuse a query that only such lists make true. |
 | `orWhereNotIn(string $column, iterable $values): static` | Adds `column NOT IN (values)` with OR. |
 | `whereNull(string $column): static` | Adds `column IS NULL`. |
 | `orWhereNull(string $column): static` | Adds `column IS NULL` with OR. |
