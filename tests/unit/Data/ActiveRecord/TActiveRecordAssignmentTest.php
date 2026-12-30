@@ -296,4 +296,37 @@ class TActiveRecordAssignmentTest extends TestCase
 		$this->assertTrue($item->getIsColumnAssignable('Label'));
 		$this->assertTrue($item->getIsColumnAssignable('Label'));
 	}
+
+	public function testColumnsNamedAsBaseGetters_areNotWritten()
+	{
+		$odd = new AsgOdd(['name' => 'new']);
+		$this->assertFalse($odd->hasRecordColumn('dbconnection'));
+		$this->assertFalse($odd->hasRecordColumn('RecordState'));
+		$this->assertFalse($odd->hasRecordColumn('recordgateway'));
+		$this->assertTrue($odd->hasRecordColumn('name'));
+		$this->assertTrue($odd->hasRecordColumn('ID'));
+		$this->assertTrue($odd->save());
+
+		$row = $this->_connection->createCommand('SELECT * FROM asg_odd WHERE id = ' . (int) $odd->id)->queryRow();
+		$this->assertSame('new', $row['name']);
+		$this->assertNull($row['dbconnection']);
+		$this->assertNull($row['recordstate']);
+
+		$loaded = AsgOdd::finder()->findByPk(1);
+		$loaded->name = 'changed';
+		$this->assertTrue($loaded->save());
+		$row = $this->_connection->createCommand('SELECT * FROM asg_odd WHERE id = 1')->queryRow();
+		$this->assertSame('changed', $row['name']);
+		$this->assertSame('none', $row['dbconnection']);
+		$this->assertEquals(2, $row['recordstate']);
+	}
+
+	public function testGetterOfARecordClass_isAColumn()
+	{
+		$item = new AsgItem();
+		$this->assertTrue($item->hasRecordColumn('Label'));
+		$this->assertTrue($item->hasRecordColumn('label'));
+		$this->assertFalse($item->hasRecordColumn('DbConnection'), 'An overridden base getter names no column.');
+		$this->assertFalse($item->hasRecordColumn('no such name'));
+	}
 }

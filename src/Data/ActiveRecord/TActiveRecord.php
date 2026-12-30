@@ -2592,6 +2592,8 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	/**
 	 * Returns whether the record class declares a column: a public property, a
 	 * {@see $COLUMN_MAPPING} entry, a property with a getter, or a relation.
+	 * A getter that TActiveRecord or a class above it declares, such as
+	 * `getRecordState()` or `getDbConnection()`, names no column.
 	 * Column names match without regard to case.
 	 * @param string $columnName the column name (as defined in database schema)
 	 * @return bool true when {@see getColumnValue()} and {@see setColumnValue()} accept the column.
@@ -2601,7 +2603,18 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		return isset(self::$_columnMapping[$this::class][strtolower($columnName)])
 			|| $this->hasRecordRelation($columnName)
-			|| $this->canGetProperty($columnName);
+			|| ($this->canGetProperty($columnName) && !$this->getIsBaseClassGetter($columnName));
+	}
+
+	/**
+	 * @param string $name a property name.
+	 * @return bool true when the getter of the property is a method of TActiveRecord
+	 *   or of a class above it. A record class that overrides the method keeps it one.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getIsBaseClassGetter(string $name): bool
+	{
+		return method_exists(self::class, 'get' . $name);
 	}
 
 	/**

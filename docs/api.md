@@ -122,7 +122,7 @@ Base class for active records.
 | `getModifiedPropertyNames(): array` | Returns the names of the column properties that differ from the snapshot; every column property when there is no snapshot. |
 | `getIsModified(): bool` | Returns true when a column property differs from the snapshot, or there is no snapshot. |
 | `getOriginalColumnValue(string $columnName)` | Returns the database value a column had when the record was last read or written. |
-| `hasRecordColumn(string $columnName): bool` | Returns whether the record class declares a column: a public property, a `$COLUMN_MAPPING` entry, a property with a getter, or a relation. Column names match without regard to case. |
+| `hasRecordColumn(string $columnName): bool` | Returns whether the record class declares a column: a public property, a `$COLUMN_MAPPING` entry, a property with a getter, or a relation. A getter that TActiveRecord or a class above it declares, such as `getRecordState()` or `getDbConnection()`, names no column. Column names match without regard to case. |
 | `getDeclaredColumnData(array $data): array` | Returns the entries of a result row whose columns the record class declares. |
 | `getRecordRelation($property)` | Returns relation definition for the specified property. |
 | `getRecordRelations()` | Returns all relation definitions declared in the AR class. |

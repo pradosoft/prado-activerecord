@@ -79,6 +79,8 @@ The property is a public property, or a `TComponent` property defined by a gette
 | `toArray()` | left out of the result |
 | constructor data, `copyFrom()`, `setColumnValue()` | throws `TActiveRecordException` (`ar_property_not_assignable`) |
 
+A getter of `TActiveRecord` itself, such as `getRecordState()` or `getDbConnection()`, declares no column. A table column named `recordstate` needs a public property or a `$COLUMN_MAPPING` entry to another property name.
+
 A column can therefore be added to a table before the record class declares it. Properties that are not columns are allowed; the gateway reads only the columns the table metadata lists.
 
 ### Column mapping

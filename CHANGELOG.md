@@ -57,6 +57,7 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 
 ### Changed
 
+- A table column that has no property and is named like a getter of `TActiveRecord`, such as `recordstate` or `dbconnection`, is left out of `INSERT` and `UPDATE` statements. The getter's value was written to it.
 - `update()`, `delete()`, and `forceDelete()` on a query refuse a condition that is true for every row because a `whereNotIn()` list is empty (`ar_query_update_unconditional`, `ar_query_delete_unconditional`). `whereNotIn('id', [])->delete()` deleted every row.
 - Five error codes that the message file defined and nothing threw are thrown: `ar_invalid_finder_class_name` for `TActiveRecord::finder()` on the base class, `ar_invalid_db_connection` for a record without a connection, `ar_no_primary_key_found` for `delete()` on a table without a primary key (it returned `false`), `ar_pk_value_count_mismatch` for a composite key with the wrong number of values, and `ar_primary_key_is_scalar` for several values in `findByPk()` on a one-column key (the extra values were ignored).
 - Removed eleven message codes that nothing threw: `ar_column_meta_data_read_only`, `ar_invalid_criteria`, `ar_invalid_table`, `ar_mismatch_args_exception`, `ar_mismatch_column_names`, `ar_missing_pk_values`, `ar_must_copy_from_array_or_object`, `ar_object_marked_for_removal`, `ar_object_must_be_retrieved_before_delete`, `ar_object_must_not_be_null`, and `ar_relations_undefined`. `ar_readonly_exception` stays for application code.
