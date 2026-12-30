@@ -20,7 +20,8 @@ trait IbmConnectionTrait
 	protected function getUnsupportedFeatures(): array
 	{
 		// pdo_ibm rejects PDO::PARAM_NULL with "Unknown parameter type".
-		return ['null_parameters', 'composite_pk_in', 'merge_transaction'];
+		// SYSCAT.COLUMNS.DEFAULT is a CLOB, which the metadata passes on as a stream.
+		return ['null_parameters', 'composite_pk_in', 'merge_transaction', 'default_text'];
 	}
 
 }

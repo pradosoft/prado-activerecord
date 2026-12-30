@@ -144,25 +144,18 @@ class TScaffoldInputCommonTest extends ScaffoldInputTestCase
 		$this->assertSame('given', $builder->callGetRecordPropertyValue($this->column('varchar', ['DefaultValue' => "'draft'"]), $this->newRecord(['value' => 'given'])));
 	}
 
-	public function testGetRecordPropertyValue_readsADefaultThatIsAStream()
+	public function testGetRecordPropertyValue_leavesADefaultThatIsAStreamUnread()
 	{
-		$builder = new CommonScaffoldInputHarness();
-		$stream = function (string $text) {
-			$stream = fopen('php://memory', 'r+');
-			fwrite($stream, $text);
-			rewind($stream);
-			return $stream;
-		};
-		$text = $this->column('varchar', ['DefaultValue' => $stream("'draft'")]);
-		$time = $this->column('varchar', ['DefaultValue' => $stream('CURRENT TIMESTAMP')]);
-		$number = $this->column('varchar', ['DefaultValue' => $stream('3')]);
+		$stream = fopen('php://memory', 'r+');
+		fwrite($stream, "'draft'");
+		rewind($stream);
+		$column = $this->column('varchar', ['DefaultValue' => $stream]);
 
-		$this->assertSame('draft', $builder->callGetRecordPropertyValue($text, $this->newRecord()), 'DB2 reports a default as a stream.');
-		$this->assertSame('draft', $builder->callGetRecordPropertyValue($text, $this->newRecord()), 'A second read of the cached metadata gives the same text.');
-		$this->assertSame('draft', (new CommonScaffoldInputHarness())->callGetRecordPropertyValue($text, $this->newRecord()));
-		$this->assertNull($builder->callGetRecordPropertyValue($time, $this->newRecord()));
-		$this->assertSame('3', $builder->callGetRecordPropertyValue($number, $this->newRecord()));
-		$this->assertSame('3', $builder->callGetRecordPropertyValue($number, $this->newRecord()));
+		$this->assertNull((new CommonScaffoldInputHarness())->callGetRecordPropertyValue($column, $this->newRecord()), 'DB2 reports a default as a stream of a closed statement.');
+		$this->assertSame(0, ftell($stream), 'The stream is not read.');
+		$item = $this->build(new CommonScaffoldInputHarness('Default'), $column, $this->newRecord());
+		$this->assertSame('', $this->input($item)->getText());
+		$this->assertSame('given', (new CommonScaffoldInputHarness())->callGetRecordPropertyValue($column, $this->newRecord(['value' => 'given'])));
 	}
 
 	public static function expressionDefaultProvider(): array
