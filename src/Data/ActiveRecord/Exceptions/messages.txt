@@ -30,6 +30,7 @@ ar_relations_missing_fk						= Unable to find foreign key relationships in table
 ar_save_invalid								= Active Record ''{0}'' cannot be saved after it has been deleted.
 ar_delete_invalid							= Active Record ''{0}'' must be retrieved or saved before it can be deleted, and cannot be deleted twice.
 ar_data_invalid								= $data in {0}::copyFrom($data) must be an object or an array.
+ar_property_not_assignable				= Data cannot set ''{1}'' of {0}: the name is not a column, a relation, or a property with a setter of the record class.
 ar_belongs_to_multiple_result				= Expected one related record for a BELONGS_TO or HAS_ONE relationship but found several.
 ar_cast_class_invalid						= Cast ''{0}'' of {1}::${2} must be a class that implements {3}.
 ar_cast_enum_class_invalid					= TEnumCast needs a backed enum class, ''{0}'' given.

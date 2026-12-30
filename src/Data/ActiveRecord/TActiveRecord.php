@@ -287,6 +287,10 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 *   {@see $COLUMN_MAPPING} entries, which take precedence.
 	 */
 	private static $_columnMapping = [];
+	/**
+	 * @var array<class-string, array<string, true>> record class => the names data can assign.
+	 */
+	private static array $_assignableNames = [];
 
 	/**
 	 * This static variable defines the relationships.
@@ -641,9 +645,11 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * If $data is an object, its initialized public instance properties are extracted;
 	 * protected and private properties, such as another record's state and connection,
 	 * are not.
-	 * Each key-value pair is set using {@see setColumnValue()}.
+	 * Each key-value pair is set using {@see setColumnValue()}, so a key is a column
+	 * or a name that {@see getIsColumnAssignable()} accepts.
 	 * @param mixed $data associative array or object with public properties.
-	 * @throws TActiveRecordException if data is not array or object.
+	 * @throws TActiveRecordException if data is not array or object (`ar_data_invalid`),
+	 *   or a key is not assignable (`ar_property_not_assignable`).
 	 */
 	public function copyFrom($data)
 	{
@@ -2424,19 +2430,61 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * Sets the column value according to column name.
-	 * This method is used internally.
+	 * Sets the column value according to column name. The name is a column that
+	 * `$COLUMN_MAPPING` or `TRecordColumn` maps, or a name that
+	 * {@see getIsColumnAssignable()} accepts.
 	 * @param string $columnName the column name (as defined in database schema)
 	 * @param mixed $value the corresponding column value
+	 * @throws TActiveRecordException if the name is not assignable (`ar_property_not_assignable`).
 	 * @since 3.1.1
 	 */
 	public function setColumnValue($columnName, $value)
 	{
 		$className = $this::class;
+		$columnName = (string) $columnName;
 		if (isset(self::$_columnMapping[$className][$lower = strtolower($columnName)])) {
 			$columnName = self::$_columnMapping[$className][$lower];
 		}
+		if (!$this->getIsColumnAssignable($columnName)) {
+			throw new TActiveRecordException('ar_property_not_assignable', $className, $columnName);
+		}
 		$this->setPropertyDatabaseValue($columnName, $value);
+	}
+
+	/**
+	 * Returns whether {@see setColumnValue()}, {@see copyFrom()}, and the constructor
+	 * assign a name. Data sets the columns and relations the record class declares.
+	 * It does not set the state of the record, its connection, or an event handler.
+	 *
+	 * | Name | Result |
+	 * |---|---|
+	 * | a public property of the record class | true |
+	 * | a relation of the record class | true |
+	 * | a property with a public setter that a record class declares, such as `setFullName()` | true |
+	 * | a setter of `TActiveRecord` or `TComponent`, such as `DbConnection` | false |
+	 * | an event, such as `OnSaving` | false |
+	 * | a private or protected member, such as `_recordState` | false |
+	 * | any other name | false |
+	 * @param string $name a property name.
+	 * @return bool true when data can set the name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getIsColumnAssignable(string $name): bool
+	{
+		$className = $this::class;
+		if (isset(self::$_assignableNames[$className][$name])) {
+			return true;
+		}
+		$assignable = in_array($name, $this->getPublicPropertyNames(), true) || $this->hasRecordRelation($name);
+		if (!$assignable && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) === 1 && method_exists($this, $setter = 'set' . $name)) {
+			$method = new \ReflectionMethod($this, $setter);
+			$assignable = $method->isPublic() && !$method->isStatic() && is_subclass_of($method->getDeclaringClass()->getName(), self::class);
+		}
+		if ($assignable) {
+			// Only the names of the class are kept, so data cannot grow the list.
+			self::$_assignableNames[$className][$name] = true;
+		}
+		return $assignable;
 	}
 
 	/**
@@ -2564,7 +2612,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	{
 		$mapping = self::$_columnMapping[$this::class];
 		foreach ($data as $name => $value) {
-			if (!isset($mapping[strtolower((string) $name)]) && !$this->hasRecordColumn((string) $name)) {
+			if (!isset($mapping[strtolower((string) $name)]) && !$this->getIsColumnAssignable((string) $name)) {
 				unset($data[$name]);
 			}
 		}

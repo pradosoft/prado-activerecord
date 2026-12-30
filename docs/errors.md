@@ -81,6 +81,7 @@ The class definition codes are raised when the package first reads the class. Se
 | `ar_event_handler_method` (configuration) | `Method '{1:method}' of '{0:class}' handles a record event; it is public or protected and not static.` | A method with `#[TRecordEventHandler]` is static, private, or abstract. | Declare the method public or protected, and neither static nor abstract. |
 | `ar_event_handler_unknown` (configuration) | `Method '{1:method}' of '{0:class}' names the record event '{2:event}', which is none of: {3:valid events}.` | `#[TRecordEventHandler]` names an event that records do not raise. | Use one of the event names the message lists. |
 | `ar_data_invalid` | `$data in {0:class}::copyFrom($data) must be an object or an array.` | The record constructor or `copyFrom()` receives data that is neither an object nor an array. | Pass an array or an object. |
+| `ar_property_not_assignable` | `Data cannot set '{1:name}' of {0:class}: the name is not a column, a relation, or a property with a setter of the record class.` | The record constructor, `copyFrom()`, or `setColumnValue()` receives a name that is no column, relation, or record class setter, such as an unknown key, an event name, or `DbConnection`. | Remove the key from the data, or declare the property. Pass request data through a list of allowed keys; see [Security](security.md#assigning-request-data). |
 
 ---
 

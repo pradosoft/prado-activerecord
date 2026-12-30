@@ -110,7 +110,7 @@ $users = UserRecord::query()
 
 ## Assigning Request Data
 
-`new UserRecord($data)` and `copyFrom($data)` assign each key of the data to the member of that name. The keys are not limited to columns. **Do not pass request data to them without a list of allowed keys.**
+`new UserRecord($data)` and `copyFrom($data)` assign the keys that name a column, a relation, or a property with a setter of the record class. Any other key throws `TActiveRecordException` (`ar_property_not_assignable`), so data sets no event handler, no record state, and no connection. Every column is still open to the data, including the primary key and a role or owner column. **Pass request data through a list of allowed keys.**
 
 ```php
 $input = $this->Request->toArray();
@@ -122,8 +122,8 @@ $user->copyFrom($allowed);
 
 | Call | Writes |
 |---|---|
-| `new UserRecord($data)`, `copyFrom($data)` | every key, including the primary key, the version, and the time and user columns |
-| `setColumnValue($name, $value)` | the named member; the name does not come from request input |
+| `new UserRecord($data)`, `copyFrom($data)` | every column, relation, and record class setter the data names, including the primary key, the version, and the time and user columns; any other key → `ar_property_not_assignable` |
+| `setColumnValue($name, $value)` | the named column, relation, or record class setter; any other name → `ar_property_not_assignable` |
 | `setViewData($data)` | the column properties that `$data` names, including the primary key, the version, and the time and user columns; other keys are ignored |
 | `query()->update($values)`, `query()->insert($rows)` | any column of the table; unknown → `ar_query_unknown_column` |
 

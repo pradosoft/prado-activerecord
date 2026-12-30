@@ -77,7 +77,7 @@ The property is a public property, or a `TComponent` property defined by a gette
 | finder, `findBySql()` | left out of the record |
 | `save()` | left out of the insert and update; the database default applies to an insert |
 | `toArray()` | left out of the result |
-| constructor data, `copyFrom()`, `setColumnValue()` | throws `TInvalidOperationException` (`component_property_undefined`) |
+| constructor data, `copyFrom()`, `setColumnValue()` | throws `TActiveRecordException` (`ar_property_not_assignable`) |
 
 A column can therefore be added to a table before the record class declares it. Properties that are not columns are allowed; the gateway reads only the columns the table metadata lists.
 
@@ -272,7 +272,19 @@ $user->copyFrom(array_intersect_key($input, array_flip(['username', 'email'])));
 $user->save();
 ```
 
-`copyFrom()` and the constructor assign every key of the data, and the keys are not limited to columns. Pass request data through a list of allowed keys; see [Security](security.md#assigning-request-data).
+A key of the data is one of these names. Any other key throws `TActiveRecordException` (`ar_property_not_assignable`).
+
+| Key | Assigned |
+|---|---|
+| a public property of the record class | yes |
+| a column that `$COLUMN_MAPPING` or `TRecordColumn` maps, in any case | yes, to its property |
+| a relation of the record class | yes |
+| a property with a public setter that the record class declares, such as `Label` for `setLabel()` | yes, through the setter |
+| a setter of `TActiveRecord` or `TComponent`, such as `DbConnection` | no |
+| an event, such as `OnSaving` | no |
+| a private or protected member | no |
+
+`getIsColumnAssignable($name)` returns the answer for a name. Every column is assignable, the primary key included, so pass request data through a list of allowed keys; see [Security](security.md#assigning-request-data).
 
 ---
 

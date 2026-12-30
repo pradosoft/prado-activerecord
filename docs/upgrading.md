@@ -42,6 +42,7 @@ These two settings restore the 1.x result of a mistyped method and of a lazy rel
 | Area | 1.x | 2.0 | To keep the 1.x behavior |
 |---|---|---|---|
 | Unknown method on a record, such as `$record->sav()` | returns `null` | throws `TActiveRecordException` (`ar_invalid_finder_method`) | `InvalidFinderResult="Null"` on `TActiveRecordConfig` |
+| Constructor data, `copyFrom()`, and `setColumnValue()` with a name that is no column, relation, or setter of the record class | an unknown name throws `TInvalidOperationException`; an event name, a private member, or a setter of `TActiveRecord`, such as `DbConnection`, is set | throws `TActiveRecordException` (`ar_property_not_assignable`) | none; set the connection with `setDbConnection()` and attach a handler with `attachEventHandler()` |
 | `with<Property>()` that names no relation | returns `null` | throws `TActiveRecordException` (`ar_invalid_relation_method`) | the same setting |
 | `deleteAll()` without a condition | deletes every row | throws `TActiveRecordException` (`ar_delete_all_unconditional`) | call `deleteAllRecords()` |
 | `save()` of a loaded record | writes every column | writes the modified columns; no statement when none differs | `setRecordSnapshot(null)` before `save()` |

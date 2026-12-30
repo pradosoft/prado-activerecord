@@ -50,7 +50,7 @@ Base class for active records.
 | `getRecordSet(): ?Prado\Data\ActiveRecord\TActiveRecordResultSet` | Returns the records this record was read with; null for a new record, a record that was read alone, and an unserialized record. |
 | `setRecordSet(?Prado\Data\ActiveRecord\TActiveRecordResultSet $value): void` | Sets the records this record was read with; null takes the record out of batch lazy loading. |
 | `static getRecordDefinition(): TActiveRecordDefinition` | Returns the table, column mapping, and relations this record class states. |
-| `copyFrom($data)` | Copies data from an array or another object into the record. If $data is an object, its initialized public instance properties are extracted; protected and private properties, such as another record's state and connection, are not. Each key-value pair is set using `setColumnValue()`. |
+| `copyFrom($data)` | Copies data from an array or another object into the record. If $data is an object, its initialized public instance properties are extracted; protected and private properties, such as another record's state and connection, are not. Each key-value pair is set using `setColumnValue()`, so a key is a column or a name that `getIsColumnAssignable()` accepts. |
 | `static getActiveDbConnection()` | Returns the default connection of the TActiveRecordManager. |
 | `getDbConnection()` | Gets the current Db connection. |
 | `setDbConnection($connection)` | Sets db connection object for this record. |
@@ -113,7 +113,8 @@ Base class for active records.
 | `onLoaded($param)` | Raised after a finder or a query built the record from a row. A new record has no handlers of its own, so a handler attaches to the finder of the class. |
 | `getColumnValue($columnName)` | Retrieves the column value according to column name. This method is used internally. |
 | `static convertScalarValue(mixed $value, string $type): mixed` | Converts a scalar value to the declared type of a property, as PHP does for an assignment outside strict mode. A driver returns a number as a string or a boolean as an integer, and this file declares strict types. |
-| `setColumnValue($columnName, $value)` | Sets the column value according to column name. This method is used internally. |
+| `setColumnValue($columnName, $value)` | Sets the column value according to column name. The name is a column that `$COLUMN_MAPPING` or `TRecordColumn` maps, or a name that `getIsColumnAssignable()` accepts. |
+| `getIsColumnAssignable(string $name): bool` | Returns whether `setColumnValue()`, `copyFrom()`, and the constructor assign a name. Data sets the columns and relations the record class declares. It does not set the state of the record, its connection, or an event handler. |
 | `acceptRecordChanges(): void` | Stores the current column values as the values of the row. `getIsColumnModified()` compares against them, and `save()` updates the columns that differ. The finders call this for each record they read, and the gateway calls it after an insert or update. |
 | `getRecordSnapshot(): ?array` | Returns property name => database value of each column property when the record was last read or written; null for a new record and for a record whose row values are unknown. |
 | `setRecordSnapshot(?array $value): void` | Sets the row values that change tracking compares the properties with. |
