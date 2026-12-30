@@ -166,9 +166,44 @@ abstract class TScaffoldBase extends TTemplateControl
 	{
 		$data = [];
 		foreach ($this->getDisplayColumns() as $name => $column) {
-			$data[] = $record->getColumnValue($name);
+			$data[] = $this->getDisplayValue($record->getColumnValue($name));
 		}
 		return $data;
+	}
+
+	/**
+	 * Returns a property value as the list shows it.
+	 *
+	 * | Value | Shown as |
+	 * |---|---|
+	 * | boolean | `true` or `false` |
+	 * | date and time object | `Y-m-d H:i:s` |
+	 * | backed enum | the value of the case |
+	 * | any other enum | the name of the case |
+	 * | array, or an object without a string form | JSON |
+	 * | any other | the value |
+	 * @param mixed $value a property value of a record.
+	 * @return mixed the value to show: a scalar, a string, or null.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getDisplayValue($value)
+	{
+		if (is_bool($value)) {
+			return $value ? 'true' : 'false';
+		}
+		if ($value instanceof \DateTimeInterface) {
+			return $value->format('Y-m-d H:i:s');
+		}
+		if ($value instanceof \BackedEnum) {
+			return $value->value;
+		}
+		if ($value instanceof \UnitEnum) {
+			return $value->name;
+		}
+		if (is_array($value) || (is_object($value) && !$value instanceof \Stringable)) {
+			return (string) json_encode($value);
+		}
+		return $value;
 	}
 
 	/**

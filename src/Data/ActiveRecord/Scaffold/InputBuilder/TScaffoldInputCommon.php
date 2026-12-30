@@ -268,6 +268,12 @@ class TScaffoldInputCommon extends TScaffoldInputBase
 		$scontrol->setSelectedValue((string) (int) $sec);
 		$container->Controls[] = $scontrol;
 
+		// A read-only column disables each part of its input.
+		$enabled = $this->getIsEnabled($column, $record);
+		foreach ([$hcontrol, $mcontrol, $scontrol] as $part) {
+			$part->setEnabled($enabled);
+		}
+
 		return [$hcontrol, $mcontrol, $scontrol];
 	}
 

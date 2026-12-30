@@ -18,6 +18,7 @@ use Prado\Test\Unit\PradoUnit;
 class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 {
 	private TTextWriter $_out;
+	private int $_exitStatus = 0;
 	private ?TActiveRecordManager $_previousManager = null;
 	private array $_aliases = [];
 	private ?string $_basePath = null;
@@ -66,6 +67,21 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 			is_dir($path) ? $this->removeDirectory($path) : unlink($path);
 		}
 		rmdir($dir);
+	}
+
+	/**
+	 * Calls an action method as the shell application does: an exit exception ends
+	 * the command, and its status is kept in `$_exitStatus`.
+	 */
+	private function call(TActiveRecordMigrationAction $action, string $method, array $args): bool
+	{
+		$this->_exitStatus = 0;
+		try {
+			return $action->$method($args);
+		} catch (\Prado\Exceptions\TExitException $e) {
+			$this->_exitStatus = $e->getExitCode();
+			return true;
+		}
 	}
 
 	private function newAction(): TActiveRecordMigrationAction
@@ -130,19 +146,19 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 	public function testCreateStatusUpAndDown_inTheDefaultDirectory()
 	{
 		$action = $this->newAction();
-		$this->assertTrue($action->actionCreate(['migrate/create', 'first' . self::$_serial]));
+		$this->assertTrue($this->call($action, 'actionCreate', ['migrate/create', 'first' . self::$_serial]));
 		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
 		$this->assertDirectoryExists($dir);
 		$this->assertMatchesRegularExpression('#Created ' . preg_quote($dir, '#') . '.m\d{8}_\d{6}_first\d+\.php#', $this->_out->flush());
 		$create = $this->migration($dir, 1, 'CREATE TABLE ma_note (id INTEGER PRIMARY KEY)', 'DROP TABLE ma_note');
 		$fill = $this->migration($dir, 2, 'INSERT INTO ma_note VALUES (1)', 'DELETE FROM ma_note');
 
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$out = $this->_out->flush();
 		$this->assertMatchesRegularExpression('/pending\s+' . $create . '/', $out);
 		$this->assertStringContainsString('0 applied, 3 pending', $out);
 
-		$action->actionUp(['migrate/up', '2']);
+		$this->call($action, 'actionUp', ['migrate/up', '2']);
 		$out = $this->_out->flush();
 		// The created file carries the current time, so it sorts before the two of 2027.
 		$this->assertStringContainsString('Applied ' . $create, $out);
@@ -150,26 +166,26 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertStringContainsString('2 applied', $out);
 		$this->assertSame(0, (int) $this->_connection->createCommand('SELECT COUNT(*) FROM ma_note')->queryScalar());
 
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$out = $this->_out->flush();
 		$this->assertStringContainsString('Applied ' . $fill, $out);
 		$this->assertStringContainsString('1 applied', $out);
 		$this->assertSame(1, (int) $this->_connection->createCommand('SELECT COUNT(*) FROM ma_note')->queryScalar());
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$this->assertStringContainsString('Nothing to apply.', $this->_out->flush());
 
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$out = $this->_out->flush();
 		$this->assertMatchesRegularExpression('/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\s+' . $fill . '/', $out);
 		$this->assertStringContainsString('3 applied, 0 pending', $out);
 
-		$action->actionDown(['migrate/down']);
+		$this->call($action, 'actionDown', ['migrate/down']);
 		$this->assertStringContainsString('1 taken back', $this->_out->flush());
-		$action->actionDown(['migrate/down', '2']);
+		$this->call($action, 'actionDown', ['migrate/down', '2']);
 		$out = $this->_out->flush();
 		$this->assertStringContainsString('Took back ' . $create, $out);
 		$this->assertSame(['ar_migrations'], $this->tables());
-		$action->actionDown(['migrate/down']);
+		$this->call($action, 'actionDown', ['migrate/down']);
 		$this->assertStringContainsString('Nothing to take back.', $this->_out->flush());
 	}
 
@@ -186,13 +202,13 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$this->migration($this->_app . '/db', 1, 'CREATE TABLE ma_module (id INTEGER)', 'DROP TABLE ma_module');
 
 		$action = $this->newAction();
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$this->assertSame(['ma_module', 'module_versions'], $this->tables());
 
 		$action = $this->newAction();
 		$action->setPath($this->_app . '/other');
 		$action->setTable('option_versions');
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$this->assertStringContainsString('No migrations in', $this->_out->flush());
 		$this->assertContains('option_versions', $this->tables());
 	}
@@ -209,47 +225,76 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('', $action->getConnection());
 		$action->setConnection(' reporting ');
 		$this->assertSame('reporting', $action->getConnection());
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 
 		$this->assertSame([], $this->tables(), 'The default connection is left as it is.');
 		$this->assertSame(['ar_migrations', 'ma_named'], $other->createCommand("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->queryColumn());
 
 		$action = $this->newAction();
 		$action->setConnection('nowhere');
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$this->assertStringContainsString('noconnectionnamed"nowhere"', preg_replace('/[\s*]+/', '', $this->_out->flush()));
 		$this->assertSame([], $this->tables());
 
 		TActiveRecordManager::getInstance()->addConnection('broken', fn () => null);
 		$action = $this->newAction();
 		$action->setConnection('broken');
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$this->assertStringContainsString('broken', $this->_out->flush());
+	}
+
+	public function testExitStatus_isOneAfterAnErrorAndZeroOtherwise()
+	{
+		mkdir($this->_app . '/migrations');
+		$action = $this->newAction();
+		$this->call($action, 'actionStatus', ['migrate/status']);
+		$this->assertSame(0, $this->_exitStatus);
+
+		$this->migration($this->_app . '/migrations', 1, 'CREATE TABLE ma_exit (id INTEGER)', 'DROP TABLE ma_exit');
+		$this->migration($this->_app . '/migrations', 2, 'INSERT INTO ma_nothing VALUES (1)', 'SELECT 1');
+		$action = $this->newAction();
+		$this->call($action, 'actionUp', ['migrate/up']);
+		$this->assertSame(TActiveRecordMigrationAction::EXIT_FAILURE, $this->_exitStatus, 'A migration that fails ends the process with a failure status.');
+		$this->assertSame(1, TActiveRecordMigrationAction::EXIT_FAILURE);
+		$this->assertContains('ma_exit', $this->tables(), 'The migrations before the failure stay applied.');
+
+		$action = $this->newAction();
+		$this->call($action, 'actionStatus', ['migrate/status']);
+		$this->assertSame(0, $this->_exitStatus, 'A later command starts without the failure.');
+		$this->call($action, 'actionUp', ['migrate/up']);
+		$this->assertSame(1, $this->_exitStatus);
+		$this->call($action, 'actionDown', ['migrate/down']);
+		$this->assertSame(0, $this->_exitStatus);
+
+		$action = $this->newAction();
+		$action->setConnection('nowhere');
+		$this->expectException(\Prado\Exceptions\TExitException::class);
+		$action->actionStatus(['migrate/status']);
 	}
 
 	public function testErrors_areWrittenAndNothingRuns()
 	{
 		$action = $this->newAction();
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$this->assertStringContainsString('does not exist', $this->errorText());
 
 		$action = $this->newAction();
 		$action->setPath(sys_get_temp_dir());
-		$action->actionCreate(['migrate/create', 'outside']);
+		$this->call($action, 'actionCreate', ['migrate/create', 'outside']);
 		$this->assertStringContainsString('must be within directory', $this->errorText());
 
 		$action = $this->newAction();
-		$action->actionCreate(['migrate/create', 'two words']);
+		$this->call($action, 'actionCreate', ['migrate/create', 'two words']);
 		$this->assertStringContainsString('not a valid migration name', $this->errorText());
 
 		$action = $this->newAction();
 		$action->setTable('bad name');
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$this->assertStringContainsString('not a valid name', $this->errorText());
 
 		TActiveRecordManager::getInstance(new TActiveRecordManager());
 		$action = $this->newAction();
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$this->assertStringContainsString('no database connection', $this->errorText());
 		$this->assertSame([], $this->tables());
 	}
@@ -260,15 +305,15 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		mkdir($dir);
 		$action = $this->newAction();
 
-		$this->assertTrue($action->actionStatus(['migrate/status']));
+		$this->assertTrue($this->call($action, 'actionStatus', ['migrate/status']));
 		$this->assertSame("  No migrations in {$dir}\n  0 applied, 0 pending\n", str_replace("\r", '', $this->_out->flush()));
 
 		$first = $this->migration($dir, 1, 'CREATE TABLE ma_s1 (id INTEGER)', 'DROP TABLE ma_s1');
 		$second = $this->migration($dir, 2, 'CREATE TABLE ma_s2 (id INTEGER)', 'DROP TABLE ma_s2');
-		$this->assertTrue($action->actionUp(['migrate/up', '1']));
+		$this->assertTrue($this->call($action, 'actionUp', ['migrate/up', '1']));
 		$this->assertSame("  Applied {$first}\n  1 applied\n", str_replace("\r", '', $this->_out->flush()));
 
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$out = str_replace("\r", '', $this->_out->flush());
 		$this->assertMatchesRegularExpression('/^  \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ' . $first . '$/m', $out);
 		$this->assertMatchesRegularExpression('/^  pending {14}' . $second . '$/m', $out);
@@ -276,7 +321,7 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertStringNotContainsString('No migrations', $out);
 
 		unlink($dir . DIRECTORY_SEPARATOR . $first . '.php');
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$out = str_replace("\r", '', $this->_out->flush());
 		$this->assertMatchesRegularExpression('/  ' . $first . '  \(file missing\)$/m', $out);
 		$this->assertMatchesRegularExpression('/  ' . $second . '$/m', $out);
@@ -291,16 +336,16 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$third = $this->migration($dir, 3, 'CREATE TABLE ma_n3 (id INTEGER)', 'DROP TABLE ma_n3');
 		$action = $this->newAction();
 
-		$action->actionUp(['migrate/up', '0']);
+		$this->call($action, 'actionUp', ['migrate/up', '0']);
 		$this->assertSame("  Nothing to apply.\n", str_replace("\r", '', $this->_out->flush()));
-		$action->actionUp(['migrate/up', '']);
+		$this->call($action, 'actionUp', ['migrate/up', '']);
 		$this->assertSame("  Applied {$first}\n  Applied {$second}\n  Applied {$third}\n  3 applied\n", str_replace("\r", '', $this->_out->flush()));
 
-		$action->actionDown(['migrate/down', '0']);
+		$this->call($action, 'actionDown', ['migrate/down', '0']);
 		$this->assertSame("  Nothing to take back.\n", str_replace("\r", '', $this->_out->flush()));
-		$this->assertTrue($action->actionDown(['migrate/down', '']));
+		$this->assertTrue($this->call($action, 'actionDown', ['migrate/down', '']));
 		$this->assertSame("  Took back {$third}\n  1 taken back\n", str_replace("\r", '', $this->_out->flush()));
-		$action->actionDown(['migrate/down', '2']);
+		$this->call($action, 'actionDown', ['migrate/down', '2']);
 		$this->assertSame("  Took back {$second}\n  Took back {$first}\n  2 taken back\n", str_replace("\r", '', $this->_out->flush()));
 	}
 
@@ -311,7 +356,7 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		try {
 			$action = $this->newAction();
 			$action->setPath($sibling);
-			$this->assertTrue($action->actionCreate(['migrate/create', 'outside']));
+			$this->assertTrue($this->call($action, 'actionCreate', ['migrate/create', 'outside']));
 			$text = str_replace(' ', '', $this->errorText());
 			$this->assertSame(str_replace(' ', '', 'The migration directory ' . $sibling . ' must be within directory ' . $this->_app), $text);
 			$this->assertSame([], glob($sibling . DIRECTORY_SEPARATOR . '*'));
@@ -321,7 +366,7 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 
 		$action = $this->newAction();
 		$action->setPath($this->_app);
-		$action->actionCreate(['migrate/create', 'inside' . self::$_serial]);
+		$this->call($action, 'actionCreate', ['migrate/create', 'inside' . self::$_serial]);
 		$this->assertStringContainsString('Created ' . $this->_app . DIRECTORY_SEPARATOR . 'm', $this->_out->flush());
 	}
 
@@ -330,12 +375,12 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$dir = $this->_app . DIRECTORY_SEPARATOR . 'migrations';
 
 		$action = $this->newAction();
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$this->assertSame(str_replace(' ', '', 'The migration directory ' . $dir . ' does not exist.'), str_replace(' ', '', $this->errorText()));
 		$this->assertDirectoryDoesNotExist($dir);
 
 		$action = $this->newAction();
-		$action->actionCreate(['migrate/create', 'made' . self::$_serial]);
+		$this->call($action, 'actionCreate', ['migrate/create', 'made' . self::$_serial]);
 		$this->assertDirectoryExists($dir);
 		$this->assertSame(0o775 & ~umask(), fileperms($dir) & 0o777);
 	}
@@ -347,7 +392,7 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 
 		TActiveRecordManager::getInstance(new TActiveRecordManager());
 		$action = $this->newAction();
-		$action->actionStatus(['migrate/status']);
+		$this->call($action, 'actionStatus', ['migrate/status']);
 		$out = $compact($this->_out->flush());
 		$this->assertStringContainsString('nodatabaseconnection', $out);
 		$this->assertStringNotContainsString('doesnotexist', $out);
@@ -355,7 +400,7 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 
 		TActiveRecordManager::getInstance()->setDbConnection($this->_connection);
 		$action = $this->newAction();
-		$action->actionUp(['migrate/up']);
+		$this->call($action, 'actionUp', ['migrate/up']);
 		$out = $compact($this->_out->flush());
 		$this->assertStringContainsString('doesnotexist', $out);
 		$this->assertStringNotContainsString('mustbeoftype', $out);

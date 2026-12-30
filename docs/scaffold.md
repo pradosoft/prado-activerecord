@@ -92,6 +92,8 @@ Subproperties reach the children from the template:
 
 Lists records with a sort drop-down, a header row, and a pager.
 
+A field shows the property value as text: a boolean as `true` or `false`, a date and time object as `Y-m-d H:i:s`, an enum as the value or the name of its case, and an array as JSON.
+
 | Property | Type | Description |
 |---|---|---|
 | `SearchCondition` | string | `Condition` of the `TActiveRecordCriteria` used for the count and the page query. |
@@ -191,7 +193,9 @@ For each column the view creates a label, an input, and validators. The input bu
 | Column is `NOT NULL` without a sequence | `TRequiredFieldValidator` (not for check boxes or time lists) |
 | Integer type | `TDataTypeValidator` for integers |
 | Decimal type | `TDataTypeValidator` for floats; `TRangeValidator` when the column reports a maximum |
-| Column has a default value and the record value is `null` | input shows the default |
+| Column has a default value and the record value is `null` | input shows the default; a default that the metadata reports as SQL text in quotes, as SQLite does, is shown without the quotes |
+| The property holds a boolean and the input is no check box | input shows `1` or `0`, as the column stores it |
+| Column is in `ReadOnlyColumns` | every part of the input is disabled, the time lists included |
 | Text box left blank, column allows null, and its PHP type is not `string` (integer, decimal, boolean) | `NULL` is saved |
 
 Each item carries the CSS classes `edit-item`, `input_<index>`, and `property_<column>`, so a column can be hidden or restyled from a stylesheet.

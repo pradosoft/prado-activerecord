@@ -98,6 +98,49 @@ class TScaffoldInputCommonTest extends ScaffoldInputTestCase
 		$this->assertSame(TDbTableColumn::UNDEFINED_VALUE, $noDefault->getDefaultValue());
 	}
 
+	public function testGetRecordPropertyValue_showsABooleanAsTheColumnStoresIt()
+	{
+		$builder = new CommonScaffoldInputHarness('Integer');
+		$column = $this->column('int', ['DefaultValue' => '7']);
+
+		$this->assertSame(0, $builder->callGetRecordPropertyValue($column, $this->newRecord(['value' => false])));
+		$this->assertSame(1, $builder->callGetRecordPropertyValue($column, $this->newRecord(['value' => true])));
+		$item = $this->build($builder, $column, $this->newRecord(['value' => false]));
+		$this->assertSame('0', $this->input($item)->getText(), 'An integer input of a boolean property takes a number.');
+	}
+
+	public function testGetRecordPropertyValue_readsADefaultThatIsSqlText()
+	{
+		$builder = new CommonScaffoldInputHarness();
+		$default = fn ($value) => $builder->callGetRecordPropertyValue($this->column('varchar', ['DefaultValue' => $value]), $this->newRecord());
+
+		$this->assertSame('draft', $default("'draft'"), 'SQLite reports the default with its quotes.');
+		$this->assertSame("it's", $default("'it''s'"));
+		$this->assertSame('', $default("''"));
+		$this->assertSame("'", $default("'"));
+		$this->assertSame("'open", $default("'open"));
+		$this->assertSame("open'", $default("open'"));
+		$this->assertNull($default('NULL'));
+		$this->assertNull($default('null'));
+		$this->assertSame('NULLS', $default('NULLS'));
+		$this->assertSame('plain', $default('plain'));
+		$this->assertSame(3, $default(3));
+		$this->assertSame('given', $builder->callGetRecordPropertyValue($this->column('varchar', ['DefaultValue' => "'draft'"]), $this->newRecord(['value' => 'given'])));
+	}
+
+	public function testTimeControl_everyPartFollowsTheEnabledState()
+	{
+		foreach ([[null, [], true], [[5], ['IsPrimaryKey' => true], false]] as [$recordPk, $info, $enabled]) {
+			$builder = new CommonScaffoldInputHarness('DateTime');
+			$this->build($builder, $this->column('datetime', $info), $this->newRecord(['value' => '2027-03-01 13:05:09']), $this->newParent($recordPk));
+
+			foreach ($builder->created as $index => $part) {
+				$this->assertSame($enabled, $part->getEnabled(), 'part ' . $index);
+			}
+			$this->assertCount(4, $builder->created);
+		}
+	}
+
 	public function testSetRecordPropertyValue_writesInputTextToCustomDataColumn()
 	{
 		$builder = new CommonScaffoldInputHarness();

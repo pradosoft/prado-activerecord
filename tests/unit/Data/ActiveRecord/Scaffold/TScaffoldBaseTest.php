@@ -9,6 +9,16 @@ use Prado\Prado;
 /**
  * Exposes the protected record helpers of TScaffoldBase. The class has no template.
  */
+enum ScaffoldDisplayLevel: string
+{
+	case High = 'high';
+}
+
+enum ScaffoldDisplaySide
+{
+	case Left;
+}
+
 class ScaffoldBaseProbe extends TScaffoldBase
 {
 	public function __call($method, $args)
@@ -99,6 +109,31 @@ class TScaffoldBaseTest extends ScaffoldTestCase
 		$this->assertSame([2, 'item 02', 'note 2', 2.5], $probe->callGetRecordPropertyValues($record));
 		$this->assertSame([2], $probe->callGetRecordPkValues($record));
 		$this->assertSame('scaffold_items', $probe->callGetTableInfo()->getTableName());
+	}
+
+	public function testDisplayValue_showsEveryKindOfValueAsText()
+	{
+		$probe = $this->newProbe();
+
+		$this->assertSame('true', $probe->callGetDisplayValue(true));
+		$this->assertSame('false', $probe->callGetDisplayValue(false));
+		$this->assertSame('2027-03-01 13:05:09', $probe->callGetDisplayValue(new \DateTimeImmutable('2027-03-01 13:05:09')));
+		$this->assertSame('2027-03-01 00:00:00', $probe->callGetDisplayValue(new \DateTime('2027-03-01')));
+		$this->assertSame('high', $probe->callGetDisplayValue(ScaffoldDisplayLevel::High));
+		$this->assertSame('Left', $probe->callGetDisplayValue(ScaffoldDisplaySide::Left));
+		$this->assertSame('{"a":1,"b":[2]}', $probe->callGetDisplayValue(['a' => 1, 'b' => [2]]));
+		$this->assertSame('{"x":5}', $probe->callGetDisplayValue((object) ['x' => 5]));
+		$text = new class () {
+			public function __toString(): string
+			{
+				return 'as text';
+			}
+		};
+		$this->assertSame($text, $probe->callGetDisplayValue($text));
+		$this->assertNull($probe->callGetDisplayValue(null));
+		$this->assertSame(0, $probe->callGetDisplayValue(0));
+		$this->assertSame(2.5, $probe->callGetDisplayValue(2.5));
+		$this->assertSame('<b>', $probe->callGetDisplayValue('<b>'));
 	}
 
 	public function testRecordObject_newRecord()

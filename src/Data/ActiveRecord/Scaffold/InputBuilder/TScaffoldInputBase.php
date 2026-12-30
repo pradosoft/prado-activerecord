@@ -262,15 +262,44 @@ class TScaffoldInputBase implements IScaffoldInput
 	protected function getRecordPropertyValue($column, $record)
 	{
 		$value = $record->getColumnValue($column->getColumnId());
+		if (is_bool($value)) {
+			// A text input of a numeric column shows a boolean property as the column stores it.
+			$value = (int) $value;
+		}
 		if ($value === null && $this->getIsNullPreserved() && $column->getAllowNull() && $this->getParent()->getRecordPk() !== null) {
 			// The row holds null; the input shows that and not the column default.
 			return null;
 		}
 		if ($column->getDefaultValue() !== TDbTableColumn::UNDEFINED_VALUE && $value === null) {
-			return $column->getDefaultValue();
+			return $this->getColumnDefaultValue($column);
 		} else {
 			return $value;
 		}
+	}
+
+	/**
+	 * Returns the default of a column as a value for its input. SQLite reports a
+	 * default as the SQL text of its declaration.
+	 *
+	 * | Default the metadata reports | Value |
+	 * |---|---|
+	 * | text in single quotes, such as `'draft'` | the text without the quotes: `draft` |
+	 * | `NULL` | null |
+	 * | any other | the default as it is |
+	 * @param \Prado\Data\Common\TDbTableColumn $column the column metadata.
+	 * @return mixed the default value.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getColumnDefaultValue($column)
+	{
+		$default = $column->getDefaultValue();
+		if (!is_string($default)) {
+			return $default;
+		}
+		if (strlen($default) >= 2 && $default[0] === "'" && str_ends_with($default, "'")) {
+			return str_replace("''", "'", substr($default, 1, -1));
+		}
+		return strcasecmp($default, 'NULL') === 0 ? null : $default;
 	}
 
 	/**

@@ -228,8 +228,8 @@ class TMigrationManager extends \Prado\TComponent
 	{
 		return "<?php\n\nuse Prado\\Data\\ActiveRecord\\Migrations\\TMigration;\n\n"
 			. "class {$class} extends TMigration\n{\n"
-			. "\tpublic function up(): void\n\t{\n\t\t// \$this->execute('CREATE TABLE ...');\n\t}\n\n"
-			. "\tpublic function down(): void\n\t{\n\t\t// \$this->execute('DROP TABLE ...');\n\t}\n}\n";
+			. "\tpublic function up(): void\n\t{\n\t\t// \$this->getSchema()->createTable('notes', fn (\\Prado\\Data\\ActiveRecord\\Migrations\\TSchemaTable \$table) => \$table->id());\n\t}\n\n"
+			. "\tpublic function down(): void\n\t{\n\t\t// \$this->getSchema()->dropTable('notes');\n\t}\n}\n";
 	}
 
 	/**

@@ -208,6 +208,7 @@ prado-cli migrate/down 2
 - The directory lies inside the application directory. `migrate/create` creates it when it is missing; the other commands report a missing directory.
 - The command runs on the connection of the Active Record module, or on the named connection that `--connection` gives. Each connection keeps its own version table, so give each its own `--path`.
 - An error of a migration is written to the console and stops the run. The migrations before it stay applied.
+- A command that writes an error ends the process with the exit status 1, so a deployment script stops: `prado-cli migrate/up && start-the-application`. A command without an error ends with 0.
 - `migrate/status` marks an applied migration whose file is gone with `(file missing)`. `migrate/down` stops at such a migration.
 - A file older than the newest applied migration, as one merged from another branch, is pending and `migrate/up` applies it.
 

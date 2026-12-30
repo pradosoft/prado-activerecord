@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Prado\Shell\Actions;
 
+use Prado\Exceptions\TExitException;
 use Prado\Data\ActiveRecord\Migrations\TMigrationManager;
 use Prado\Data\ActiveRecord\TActiveRecordConfig;
 use Prado\Data\ActiveRecord\TActiveRecordManager;
@@ -54,6 +55,13 @@ class TActiveRecordMigrationAction extends TShellAction
 	private string $_path = '';
 	private string $_table = '';
 	private string $_connection = '';
+	private bool $_failed = false;
+
+	/**
+	 * The exit status of the process after a command wrote an error.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public const EXIT_FAILURE = 1;
 
 	/**
 	 * @return string the `--connection` option; empty uses the default connection.
@@ -189,25 +197,53 @@ class TActiveRecordMigrationAction extends TShellAction
 
 	/**
 	 * Creates the manager and calls the work with it. An exception of the work is
-	 * written as an error.
+	 * written as an error. After an error the command ends the process with the exit
+	 * status {@see EXIT_FAILURE}, so a deployment script stops.
 	 * @param callable $work called with the {@see TMigrationManager}.
 	 * @param bool $createDirectory true to create the migration directory when it is missing.
+	 * @throws TExitException after an error was written.
 	 */
 	protected function run(callable $work, bool $createDirectory = false): void
 	{
+		$this->_failed = false;
+		$this->runWork($work, $createDirectory);
+		if ($this->_failed) {
+			// The application ends the process with this status after it writes the output.
+			throw new TExitException(self::EXIT_FAILURE);
+		}
+	}
+
+	/**
+	 * Writes an error and marks the command as failed.
+	 * @param string $message the error text.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function writeFailure(string $message): void
+	{
+		$this->_failed = true;
+		$this->_outWriter->writeError($message);
+	}
+
+	/**
+	 * @param callable $work called with the {@see TMigrationManager}.
+	 * @param bool $createDirectory true to create the migration directory when it is missing.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function runWork(callable $work, bool $createDirectory): void
+	{
 		$manager = TActiveRecordManager::getInstance();
 		if ($this->getConnection() !== '' && !$manager->hasConnection($this->getConnection())) {
-			$this->_outWriter->writeError('The Active Record module has no connection named "' . $this->getConnection() . '". Check the Connections property of the TActiveRecordConfig module.');
+			$this->writeFailure('The Active Record module has no connection named "' . $this->getConnection() . '". Check the Connections property of the TActiveRecordConfig module.');
 			return;
 		}
 		try {
 			$connection = $this->getConnection() !== '' ? $manager->getConnection($this->getConnection()) : $manager->getDbConnection();
 		} catch (\Throwable $e) {
-			$this->_outWriter->writeError($e->getMessage());
+			$this->writeFailure($e->getMessage());
 			return;
 		}
 		if (!$connection instanceof \Prado\Data\TDbConnection) {
-			$this->_outWriter->writeError('The Active Record module has no database connection. Check the TActiveRecordConfig module in the application configuration.');
+			$this->writeFailure('The Active Record module has no database connection. Check the TActiveRecordConfig module in the application configuration.');
 			return;
 		}
 		$path = $this->getMigrationDirectory($createDirectory);
@@ -219,7 +255,7 @@ class TActiveRecordMigrationAction extends TShellAction
 		try {
 			$work(new TMigrationManager($connection, $path, $table));
 		} catch (\Throwable $e) {
-			$this->_outWriter->writeError($e->getMessage());
+			$this->writeFailure($e->getMessage());
 		}
 	}
 
@@ -234,19 +270,19 @@ class TActiveRecordMigrationAction extends TShellAction
 		$value = $this->getPath() !== '' ? $this->getPath() : ($this->getActiveRecordConfig()?->getMigrationPath() ?? TActiveRecordConfig::DEFAULT_MIGRATION_PATH);
 		$path = is_dir($value) ? $value : Prado::getPathOfNamespace($value);
 		if ($path === null || $path === '') {
-			$this->_outWriter->writeError('Unable to find the migration directory "' . $value . '".');
+			$this->writeFailure('Unable to find the migration directory "' . $value . '".');
 			return null;
 		}
 		$base = realpath((string) Prado::getApplication()->getBasePath());
 		$parent = realpath(is_dir($path) ? $path : dirname($path));
 		$inside = $base !== false && $parent !== false && ($parent === $base || str_starts_with($parent, rtrim($base, '/\\') . DIRECTORY_SEPARATOR));
 		if (!$inside) {
-			$this->_outWriter->writeError('The migration directory ' . $path . ' must be within directory ' . Prado::getApplication()->getBasePath());
+			$this->writeFailure('The migration directory ' . $path . ' must be within directory ' . Prado::getApplication()->getBasePath());
 			return null;
 		}
 		if (!is_dir($path)) {
 			if (!$create || !@mkdir($path, 0o775) && !is_dir($path)) {
-				$this->_outWriter->writeError('The migration directory ' . $path . ' does not exist.');
+				$this->writeFailure('The migration directory ' . $path . ' does not exist.');
 				return null;
 			}
 		}
