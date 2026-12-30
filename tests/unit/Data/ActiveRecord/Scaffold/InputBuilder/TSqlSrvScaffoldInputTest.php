@@ -34,6 +34,12 @@ class TSqlSrvScaffoldInputTest extends ScaffoldInputTestCase
 			['datetime', 'datetime'],
 			['smalldatetime', 'datetime'],
 			['DATETIME', 'datetime'],
+			['datetime2', 'datetime'],
+			['date', 'date'],
+			['time', 'time'],
+			['ntext', 'multiline'],
+			['datetimeoffset', 'text'],
+			['varbinary', 'text'],
 			['varchar', 'text'],
 			['nvarchar', 'text'],
 			['timestamp', 'text'],
@@ -85,6 +91,44 @@ class TSqlSrvScaffoldInputTest extends ScaffoldInputTestCase
 
 		$this->input($item)->setChecked($checked);
 		$this->assertSame($checked, $this->load($builder, $item, $column, $record));
+	}
+
+	public function testCreateControl_maxLengthTextIsMultiline()
+	{
+		foreach (['varchar', 'nvarchar', 'NVARCHAR'] as $type) {
+			$item = $this->build(new TSqlSrvScaffoldInput(), $this->column($type, ['ColumnSize' => -1]), $this->newRecord());
+			$this->assertSame('multiline', $this->inputKind($item), $type . '(max)');
+
+			foreach ([40, 1, 0, null] as $size) {
+				$item = $this->build(new TSqlSrvScaffoldInput(), $this->column($type, $size === null ? [] : ['ColumnSize' => $size]), $this->newRecord());
+				$this->assertSame('text', $this->inputKind($item), $type . ' of size ' . var_export($size, true));
+			}
+		}
+	}
+
+	public static function dateValueProvider(): array
+	{
+		return [
+			'date' => ['date', '2010-11-12', '2010-11-12'],
+			'time' => ['time', '01:02:03', '01:02:03'],
+			'time with fraction' => ['time', '01:02:03.0000000', '01:02:03'],
+			'datetime2' => ['datetime2', '2010-11-12 01:02:03', '2010-11-12 01:02:03'],
+			'datetime2 with fraction' => ['datetime2', '2010-11-12 01:02:03.0000000', '2010-11-12 01:02:03'],
+			'smalldatetime' => ['smalldatetime', '2010-11-12 01:02:00', '2010-11-12 01:02:00'],
+		];
+	}
+
+	/**
+	 * @dataProvider dateValueProvider
+	 */
+	public function testValue_dateAndTimeTypes(string $type, string $stored, string $expected)
+	{
+		$column = $this->column($type);
+		$builder = new TSqlSrvScaffoldInput();
+		$record = $this->newRecord(['value' => $stored]);
+		$item = $this->build($builder, $column, $record);
+
+		$this->assertSame($expected, $this->load($builder, $item, $column, $record));
 	}
 
 	public function testValue_dateTime()

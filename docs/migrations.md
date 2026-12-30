@@ -141,7 +141,7 @@ Each statement has a `get...Sql()` method that returns the SQL without running i
 | `bigInteger` | BIGINT | INTEGER | BIGINT | BIGINT | BIGINT | NUMBER(19) | BIGINT |
 | `string` | VARCHAR(n) | VARCHAR(n) | VARCHAR(n) | NVARCHAR(n) | VARCHAR(n) | VARCHAR2(n) | VARCHAR(n) |
 | `text` | TEXT | TEXT | TEXT | NVARCHAR(MAX) | BLOB SUB_TYPE TEXT | CLOB | CLOB |
-| `boolean` | TINYINT(1) | INTEGER | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
+| `boolean` | TINYINT(1) | BOOLEAN | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
 | `decimal` | DECIMAL(p,s) | NUMERIC(p,s) | NUMERIC(p,s) | DECIMAL(p,s) | DECIMAL(p,s) | NUMBER(p,s) | DECIMAL(p,s) |
 | `float` | DOUBLE | REAL | DOUBLE PRECISION | FLOAT | DOUBLE PRECISION | BINARY_DOUBLE | DOUBLE |
 | `date` | DATE | DATE | DATE | DATE | DATE | DATE | DATE |

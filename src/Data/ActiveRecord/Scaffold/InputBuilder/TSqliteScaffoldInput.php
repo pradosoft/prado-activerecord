@@ -26,7 +26,7 @@ class TSqliteScaffoldInput extends TScaffoldInputCommon
 	protected function createControl($container, $column, $record)
 	{
 		switch (strtolower($column->getDbType())) {
-			case 'boolean':
+			case 'boolean': case 'bool':
 				return $this->createBooleanControl($container, $column, $record);
 			case 'date':
 				return $this->createDateControl($container, $column, $record);
@@ -37,7 +37,7 @@ class TSqliteScaffoldInput extends TScaffoldInputCommon
 				return $this->createYearControl($container, $column, $record);
 			case 'int': case 'integer': case 'tinyint': case 'smallint': case 'mediumint': case 'bigint':
 				return $this->createIntegerControl($container, $column, $record);
-			case 'decimal': case 'double': case 'float':
+			case 'decimal': case 'numeric': case 'double': case 'double precision': case 'float': case 'real':
 				return $this->createFloatControl($container, $column, $record);
 			case 'time':
 				return $this->createTimeControl($container, $column, $record);

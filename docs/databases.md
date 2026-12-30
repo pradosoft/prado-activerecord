@@ -121,7 +121,7 @@ PRADO builds a composite key condition from equalities, such as `((a = '1' AND b
 | `bigInteger` | BIGINT | INTEGER | BIGINT | BIGINT | BIGINT | NUMBER(19) | BIGINT |
 | `string` | VARCHAR(n) | VARCHAR(n) | VARCHAR(n) | NVARCHAR(n) | VARCHAR(n) | VARCHAR2(n) | VARCHAR(n) |
 | `text` | TEXT | TEXT | TEXT | NVARCHAR(MAX) | BLOB SUB_TYPE TEXT | CLOB | CLOB |
-| `boolean` | TINYINT(1) | INTEGER | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
+| `boolean` | TINYINT(1) | BOOLEAN | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
 | `decimal` | DECIMAL(p,s) | NUMERIC(p,s) | NUMERIC(p,s) | DECIMAL(p,s) | DECIMAL(p,s) | NUMBER(p,s) | DECIMAL(p,s) |
 | `float` | DOUBLE | REAL | DOUBLE PRECISION | FLOAT | DOUBLE PRECISION | BINARY_DOUBLE | DOUBLE |
 | `date` | DATE | DATE | DATE | DATE | DATE | DATE | DATE |
@@ -162,15 +162,17 @@ A column that the schema builder creates gets these controls. Here "text" is a o
 |---|---|---|---|---|---|---|---|
 | `integer`, `bigInteger` | integer | integer | integer | integer | integer | integer | integer |
 | `string` | text | text | text | text | lines | text | lines |
-| `text` | lines | lines | lines | text | lines | lines | text |
-| `boolean` | check box | integer | check box | check box | check box | integer | integer |
-| `decimal` | decimal | text | decimal | decimal | see below | decimal | decimal |
-| `float` | decimal | text | decimal | decimal | decimal | decimal | decimal |
-| `date` | date | date | date | text | date | date and time | date |
-| `dateTime` | date and time | date and time | date and time | text | date and time | date and time | date and time |
+| `text` | lines | lines | lines | lines | lines | lines | lines |
+| `boolean` | check box | check box | check box | check box | check box | integer | integer |
+| `decimal` | decimal | decimal | decimal | decimal | integer; see below | decimal | decimal |
+| `float` | decimal | decimal | decimal | decimal | decimal | decimal | decimal |
+| `date` | date | date | date | date | date | date and time | date |
+| `dateTime` | date and time | date and time | date and time | date and time | date and time | date and time | date and time |
 | `binary` | lines | lines | text | text | lines | lines | text |
 
-The Firebird metadata names a column by its storage type. It reports no column as `DECIMAL` or `NUMERIC`.
+The Firebird metadata names a column by its storage type. It reports a `DECIMAL` or `NUMERIC` column as `SMALLINT`, `INTEGER`, or `BIGINT`, without the scale, so the input takes whole numbers only.
+
+The `DbSpecific` test case `ScaffoldTypeTestCase` creates one column of each type on every database and checks these controls, except `binary`.
 
 ### Column defaults
 
@@ -212,8 +214,7 @@ A default that is an SQL expression leaves the input empty. MySQL reports text w
 
 - A write transaction locks the whole database. `lockForUpdate()` adds no clause. See [Transactions](transactions.md).
 - `transaction()` with `$retries` retries `database is locked`.
-- The schema builder declares `boolean()` as `INTEGER`. The Scaffold shows an integer box for it.
-- The Scaffold shows a plain text box for `NUMERIC` and `REAL` columns.
+- The schema builder declares `boolean()` as `BOOLEAN`, which SQLite stores as an integer. The Scaffold shows a check box for it. A column that another tool declared as `INTEGER` gets an integer box.
 - Foreign keys are declared in `createTable()` only. See [Migrations](migrations.md#the-schema-builder).
 - SQLite reports declared foreign keys also when it does not enforce them. [Relations](relations.md) use them.
 - `RETURNING` needs version 3.35.
@@ -224,7 +225,7 @@ A default that is an SQL expression leaves the input empty. MySQL reports text w
 
 - `insertOrIgnore()` and `upsert()` need a transaction.
 - A savepoint is set with `SAVE TRANSACTION` and has no release. See [Transactions](transactions.md).
-- The Scaffold shows a text box for `date`, `time`, `datetime2`, and `nvarchar(max)` columns.
+- The Scaffold shows a text box for a `datetimeoffset` column.
 - A blank Scaffold text box is saved as `NULL` for every column that allows it, string columns included. See [Scaffold](scaffold.md).
 - The metadata reports every column as a string type. Generated record classes declare string properties.
 - An ordering by a joined column with `distinct()` is rejected. See [Queries](queries.md).

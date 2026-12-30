@@ -47,7 +47,7 @@ use Prado\Data\TDbConnection;
  * | `bigInteger` | BIGINT | INTEGER | BIGINT | BIGINT | BIGINT | NUMBER(19) | BIGINT |
  * | `string` | VARCHAR(n) | VARCHAR(n) | VARCHAR(n) | NVARCHAR(n) | VARCHAR(n) | VARCHAR2(n) | VARCHAR(n) |
  * | `text` | TEXT | TEXT | TEXT | NVARCHAR(MAX) | BLOB SUB_TYPE TEXT | CLOB | CLOB |
- * | `boolean` | TINYINT(1) | INTEGER | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
+ * | `boolean` | TINYINT(1) | BOOLEAN | BOOLEAN | BIT | BOOLEAN | NUMBER(1) | SMALLINT |
  * | `decimal` | DECIMAL(p,s) | NUMERIC(p,s) | NUMERIC(p,s) | DECIMAL(p,s) | DECIMAL(p,s) | NUMBER(p,s) | DECIMAL(p,s) |
  * | `float` | DOUBLE | REAL | DOUBLE PRECISION | FLOAT | DOUBLE PRECISION | BINARY_DOUBLE | DOUBLE |
  * | `date` | DATE | DATE | DATE | DATE | DATE | DATE | DATE |
@@ -68,7 +68,7 @@ class TSchemaBuilder
 		'bigInteger' => ['mysql' => 'BIGINT', 'sqlite' => 'INTEGER', 'pgsql' => 'BIGINT', 'sqlsrv' => 'BIGINT', 'firebird' => 'BIGINT', 'oci' => 'NUMBER(19)', 'ibm' => 'BIGINT'],
 		'string' => ['mysql' => 'VARCHAR({n})', 'sqlite' => 'VARCHAR({n})', 'pgsql' => 'VARCHAR({n})', 'sqlsrv' => 'NVARCHAR({n})', 'firebird' => 'VARCHAR({n})', 'oci' => 'VARCHAR2({n})', 'ibm' => 'VARCHAR({n})'],
 		'text' => ['mysql' => 'TEXT', 'sqlite' => 'TEXT', 'pgsql' => 'TEXT', 'sqlsrv' => 'NVARCHAR(MAX)', 'firebird' => 'BLOB SUB_TYPE TEXT', 'oci' => 'CLOB', 'ibm' => 'CLOB'],
-		'boolean' => ['mysql' => 'TINYINT(1)', 'sqlite' => 'INTEGER', 'pgsql' => 'BOOLEAN', 'sqlsrv' => 'BIT', 'firebird' => 'BOOLEAN', 'oci' => 'NUMBER(1)', 'ibm' => 'SMALLINT'],
+		'boolean' => ['mysql' => 'TINYINT(1)', 'sqlite' => 'BOOLEAN', 'pgsql' => 'BOOLEAN', 'sqlsrv' => 'BIT', 'firebird' => 'BOOLEAN', 'oci' => 'NUMBER(1)', 'ibm' => 'SMALLINT'],
 		'decimal' => ['mysql' => 'DECIMAL({n},{s})', 'sqlite' => 'NUMERIC({n},{s})', 'pgsql' => 'NUMERIC({n},{s})', 'sqlsrv' => 'DECIMAL({n},{s})', 'firebird' => 'DECIMAL({n},{s})', 'oci' => 'NUMBER({n},{s})', 'ibm' => 'DECIMAL({n},{s})'],
 		'float' => ['mysql' => 'DOUBLE', 'sqlite' => 'REAL', 'pgsql' => 'DOUBLE PRECISION', 'sqlsrv' => 'FLOAT', 'firebird' => 'DOUBLE PRECISION', 'oci' => 'BINARY_DOUBLE', 'ibm' => 'DOUBLE'],
 		'date' => ['mysql' => 'DATE', 'sqlite' => 'DATE', 'pgsql' => 'DATE', 'sqlsrv' => 'DATE', 'firebird' => 'DATE', 'oci' => 'DATE', 'ibm' => 'DATE'],

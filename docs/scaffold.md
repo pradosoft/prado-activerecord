@@ -342,11 +342,11 @@ The other builders compare the column type name reported by their database:
 
 | Builder | Check box | Integer | Decimal | Date | Time | Date and time | Multi-line |
 |---|---|---|---|---|---|---|---|
-| `TSqliteScaffoldInput` | `boolean` | `int`, `integer`, `tinyint`, `smallint`, `mediumint`, `bigint` | `decimal`, `double`, `float` | `date` | `time` | `datetime`, `timestamp` | `text` and `blob` variants; `year` gives the year list |
+| `TSqliteScaffoldInput` | `boolean`, `bool` | `int`, `integer`, `tinyint`, `smallint`, `mediumint`, `bigint` | `decimal`, `numeric`, `double`, `double precision`, `float`, `real` | `date` | `time` | `datetime`, `timestamp` | `text` and `blob` variants; `year` gives the year list |
 | `TPgsqlScaffoldInput` | `boolean` | `smallint`, `integer`, `bigint` | `decimal`, `numeric`, `real`, `double precision` | `date` | `time without time zone` | `timestamp without time zone` | `text` |
-| `TSqlSrvScaffoldInput` | `bit` | `smallint`, `int`, `bigint`, `tinyint` | `decimal`, `float`, `money`, `numeric`, `real`, `smallmoney` | | | `datetime`, `smalldatetime` | `text` |
-| `TIbmScaffoldInput` | | `smallint`, `integer`, `bigint` | `decimal`, `numeric`, `real`, `float`, `double` | `date` | `time` | `timestamp` | `char`, `varchar` |
-| `TFirebirdScaffoldInput` | `BOOLEAN` | `SMALLINT`, `INTEGER`, `BIGINT` | `FLOAT`, `DOUBLE PRECISION`, `DECIMAL`, `NUMERIC`, `DECFLOAT(16)`, `DECFLOAT(34)` | `DATE` | `TIME`, `TIME WITH TIME ZONE` | `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` | `CHAR`, `VARCHAR`, `TEXT`, `BLOB` |
+| `TSqlSrvScaffoldInput` | `bit` | `smallint`, `int`, `bigint`, `tinyint` | `decimal`, `float`, `money`, `numeric`, `real`, `smallmoney` | `date` | `time` | `datetime`, `datetime2`, `smalldatetime` | `text`, `ntext`, `varchar(max)`, `nvarchar(max)` |
+| `TIbmScaffoldInput` | `boolean` | `smallint`, `integer`, `bigint` | `decimal`, `numeric`, `real`, `float`, `double`, `decfloat` | `date` | `time` | `timestamp` | `char`, `varchar`, `long varchar`, `clob`, `dbclob` |
+| `TFirebirdScaffoldInput` | `BOOLEAN` | `SMALLINT`, `INTEGER`, `BIGINT`, `INT128` | `FLOAT`, `DOUBLE PRECISION`, `DECIMAL`, `NUMERIC`, `DECFLOAT(16)`, `DECFLOAT(34)` | `DATE` | `TIME`, `TIME WITH TIME ZONE` | `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` | `CHAR`, `VARCHAR`, `TEXT`, `BLOB` |
 | `TOracleScaffoldInput` | `BOOLEAN` | `INTEGER`, `INT`, `SMALLINT`; `NUMBER`, `DECIMAL`, `NUMERIC` with scale 0 | `NUMBER`, `DECIMAL`, `NUMERIC` with another or no scale; `FLOAT`, `BINARY_FLOAT`, `BINARY_DOUBLE`, `REAL`, `DOUBLE PRECISION` | | | `DATE`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE`, `TIMESTAMP WITH LOCAL TIME ZONE` | `CLOB`, `NCLOB`, `LONG`, `BLOB` |
 
 Any other type gives the plain `TTextBox`. `TSqlSrvScaffoldInput` disables the text box for excluded columns and stores a blank text box as `NULL` for any column that allows it, string columns included.

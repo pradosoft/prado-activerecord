@@ -32,7 +32,13 @@ class TIbmScaffoldInputTest extends ScaffoldInputTestCase
 			['double', 'float'],
 			['char', 'multiline'],
 			['varchar', 'multiline'],
-			['clob', 'text'],
+			['clob', 'multiline'],
+			['dbclob', 'multiline'],
+			['long varchar', 'multiline'],
+			['CLOB', 'multiline'],
+			['boolean', 'checkbox'],
+			['decfloat', 'float'],
+			['blob', 'text'],
 		];
 	}
 

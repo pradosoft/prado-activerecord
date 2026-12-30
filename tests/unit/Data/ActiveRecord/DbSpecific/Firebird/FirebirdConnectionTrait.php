@@ -19,7 +19,8 @@ trait FirebirdConnectionTrait
 
 	protected function getUnsupportedFeatures(): array
 	{
-		return ['composite_pk_in', 'merge_transaction', 'row_lock_timeout'];
+		// The metadata reports DECIMAL and NUMERIC by their integer storage type, without the scale.
+		return ['composite_pk_in', 'merge_transaction', 'row_lock_timeout', 'decimal_metadata'];
 	}
 
 }

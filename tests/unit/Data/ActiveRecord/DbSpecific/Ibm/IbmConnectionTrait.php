@@ -21,7 +21,8 @@ trait IbmConnectionTrait
 	{
 		// pdo_ibm rejects PDO::PARAM_NULL with "Unknown parameter type".
 		// SYSCAT.COLUMNS.DEFAULT is a CLOB, which the metadata passes on as a stream.
-		return ['null_parameters', 'composite_pk_in', 'merge_transaction', 'default_text'];
+		// The schema builder declares a boolean as SMALLINT.
+		return ['null_parameters', 'composite_pk_in', 'merge_transaction', 'default_text', 'boolean_column'];
 	}
 
 }

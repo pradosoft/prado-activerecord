@@ -39,7 +39,8 @@ class TFirebirdScaffoldInputTest extends ScaffoldInputTestCase
 			['VARCHAR', 'multiline'],
 			['TEXT', 'multiline'],
 			['BLOB', 'multiline'],
-			['INT128', 'text'],
+			['INT128', 'integer'],
+			['int128', 'integer'],
 		];
 	}
 

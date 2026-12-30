@@ -63,7 +63,12 @@ class TSqliteScaffoldInputTest extends ScaffoldInputTestCase
 			['datetime', 'datetime'],
 			['timestamp', 'datetime'],
 			['varchar', 'text'],
-			['real', 'text'],
+			['real', 'float'],
+			['numeric', 'float'],
+			['double precision', 'float'],
+			['REAL', 'float'],
+			['bool', 'checkbox'],
+			['clob', 'text'],
 		];
 	}
 

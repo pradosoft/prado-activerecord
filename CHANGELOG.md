@@ -57,6 +57,7 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 
 ### Changed
 
+- Scaffold inputs for column types that got a plain text box: SQL Server `date`, `time`, `datetime2`, `ntext`, `varchar(max)`, and `nvarchar(max)`; SQLite `numeric`, `real`, `double precision`, and `bool`; DB2 `boolean`, `decfloat`, `clob`, `dbclob`, and `long varchar`; Firebird `INT128`. The schema builder declares `boolean()` as `BOOLEAN` on SQLite, so the column gets a check box and a generated record class a `bool` property; it declared `INTEGER`.
 - The record constructor, `copyFrom()`, and `setColumnValue()` assign a column, a relation, or a property with a public setter that a record class declares. Any other name throws `TActiveRecordException` (`ar_property_not_assignable`). Data set any member before: an event name attached a handler, and a private member or a setter of `TActiveRecord`, such as `DbConnection`, changed the state of the record. `getIsColumnAssignable()` returns whether a name is assignable.
 - `prado-cli migrate` ends the process with the exit status 1 after a command writes an error; the status was 0. A migration file that `migrate/create` writes names the schema builder in its comments.
 - `TScaffoldListView` shows a boolean property as `true` or `false`, a date and time object as `Y-m-d H:i:s`, an enum by its case, and an array as JSON. A `false` value showed nothing, and a date and time object or an array stopped the page.

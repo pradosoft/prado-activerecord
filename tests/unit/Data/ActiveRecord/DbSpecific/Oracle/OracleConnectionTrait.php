@@ -24,7 +24,8 @@ trait OracleConnectionTrait
 		// TOracleDbCommand binds only the parameters its statement names, so an extra one is ignored.
 		// TOracleMetaData reports a foreign key as the name of its column, without the
 		// table and columns it references, so a relation finds no key to the related table.
-		return ['identity', 'merge_transaction', 'extra_parameter_error', 'foreign_key_metadata'];
+		// The schema builder declares a boolean as NUMBER(1), and an Oracle DATE holds a time of day.
+		return ['identity', 'merge_transaction', 'extra_parameter_error', 'foreign_key_metadata', 'boolean_column', 'date_only'];
 	}
 
 }

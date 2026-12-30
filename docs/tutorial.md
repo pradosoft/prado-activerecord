@@ -204,7 +204,7 @@ class NoteRecord extends TActiveRecord
 	public ?int $author_id = null;
 	public ?string $title = null;
 	public ?string $body = null;
-	public ?int $pinned = null;
+	public ?bool $pinned = null;
 	public ?string $state = null;
 	public ?int $rating = null;
 	public ?string $created_at = null;
@@ -212,7 +212,7 @@ class NoteRecord extends TActiveRecord
 }
 ```
 
-SQLite stores a boolean as `INTEGER`, so `pinned` is an `int` here. Add the property types, the time attributes, and the relations by hand. Replace `protected/records/NoteRecord.php` with this class.
+Add the default values, the time attributes, and the relations by hand. Replace `protected/records/NoteRecord.php` with this class.
 
 ```php
 <?php
@@ -455,7 +455,7 @@ The page holds a search box, a header with one field per column (`Id`, `Author I
 | **Add new record** | Opens a form for a new note. |
 
 - The `Author Id` field takes the `id` of an author. The `Id` column of the list shows note ids, and the `Author Id` column shows author ids.
-- The `Pinned` field is a text box that takes `0` or `1`, because the column is `INTEGER` in SQLite.
+- The `Pinned` field is a check box.
 - `ReadOnlyColumns` disables the inputs of the two time columns. The record sets them.
 - A visit to the report page replaces the data.
 

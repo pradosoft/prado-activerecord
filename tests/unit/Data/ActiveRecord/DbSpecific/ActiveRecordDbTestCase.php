@@ -57,6 +57,9 @@ abstract class ActiveRecordDbTestCase extends \PHPUnit\Framework\TestCase
 	 * - `row_lock_timeout`: a row lock that makes a second connection wait and then fail after a set time; SQLite locks the whole database and the Firebird driver has no wait limit to set
 	 * - `deadlock`: row locks that two connections can take in opposite order, so the server ends one transaction as a deadlock victim; SQLite locks the whole database
 	 * - `default_text`: a column default that the metadata reports as text; DB2 reports a stream whose statement is closed
+	 * - `boolean_column`: a column type of the schema builder's `boolean()` that the metadata tells from an integer; Oracle gets NUMBER(1) and DB2 SMALLINT
+	 * - `date_only`: a date column without a time of day; an Oracle DATE holds one
+	 * - `decimal_metadata`: a decimal column that the metadata reports as a decimal type with its scale; Firebird reports the integer storage type
 	 * - `merge_transaction`: insertOrIgnore() and upsert() outside a transaction; the driver builds a MERGE statement, which needs one
 	 * @return string[]
 	 */

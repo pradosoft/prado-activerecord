@@ -38,6 +38,7 @@ class TFirebirdScaffoldInput extends TScaffoldInputCommon
 			case 'SMALLINT':
 			case 'INTEGER':
 			case 'BIGINT':
+			case 'INT128':
 				return $this->createIntegerControl($container, $column, $record);
 			case 'FLOAT':
 			case 'DOUBLE PRECISION':

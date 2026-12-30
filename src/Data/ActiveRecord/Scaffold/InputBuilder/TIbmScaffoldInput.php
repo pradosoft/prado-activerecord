@@ -28,6 +28,8 @@ class TIbmScaffoldInput extends TScaffoldInputCommon
 	protected function createControl($container, $column, $record)
 	{
 		switch (strtolower($column->getDbType())) {
+			case 'boolean':
+				return $this->createBooleanControl($container, $column, $record);
 			case 'date':
 				return $this->createDateControl($container, $column, $record);
 			case 'time':
@@ -36,9 +38,9 @@ class TIbmScaffoldInput extends TScaffoldInputCommon
 				return $this->createDateTimeControl($container, $column, $record);
 			case 'smallint': case 'integer': case 'bigint':
 				return $this->createIntegerControl($container, $column, $record);
-			case 'decimal': case 'numeric': case 'real': case 'float': case 'double':
+			case 'decimal': case 'numeric': case 'real': case 'float': case 'double': case 'decfloat':
 				return $this->createFloatControl($container, $column, $record);
-			case 'char': case 'varchar':
+			case 'char': case 'varchar': case 'long varchar': case 'clob': case 'dbclob':
 				return $this->createMultiLineControl($container, $column, $record);
 			default:
 				return $this->createDefaultControl($container, $column, $record);
