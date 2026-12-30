@@ -781,6 +781,9 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		if ($className === __CLASS__) {
 			$className = static::class;
 		}
+		if ($className === self::class) {
+			throw new TActiveRecordException('ar_invalid_finder_class_name');
+		}
 		if (!isset($finders[$className])) {
 			$f = Prado::createComponent($className);
 			$finders[$className] = $f;
@@ -2153,7 +2156,6 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 		} else {
 			return new TActiveRecordCriteria();
 		}
-		//throw new TActiveRecordException('ar_invalid_criteria');
 	}
 
 	/**

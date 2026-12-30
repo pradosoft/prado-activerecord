@@ -216,7 +216,7 @@ $transaction->commit();
 
 ## Primary Keys
 
-Primary keys come from the table metadata. `findByPk()`, `findAllByPks()`, `deleteByPk()`, `save()` on a loaded record, and `delete()` all need at least one primary key column. A table without one raises `TDbException` (`dbtablegateway_no_primary_key_found`) from those calls.
+Primary keys come from the table metadata. `findByPk()`, `findAllByPks()`, `deleteByPk()`, `save()` on a loaded record, and `delete()` all need at least one primary key column. A table without one raises `TDbException` (`dbtablegateway_no_primary_key_found`) from those calls; `delete()` raises `TActiveRecordException` (`ar_no_primary_key_found`).
 
 | Key | `findByPk()` | `deleteByPk()` one row | `deleteByPk()` several rows |
 |---|---|---|---|
@@ -224,6 +224,13 @@ Primary keys come from the table metadata. `findByPk()`, `findAllByPks()`, `dele
 | Composite | `findByPk($a, $b)`, `findByPk([$a, $b])`, or `findByPk(['col_a' => $a, 'col_b' => $b])` | `deleteByPk([$a, $b])` | `deleteByPk([$a, $b], [$c, $d])` or `deleteByPk([[$a, $b], [$c, $d]])` |
 
 Composite values given as a plain list follow the order of the primary key columns in the metadata. `findByPk(null)` returns `null` without a query.
+
+The values must fit the key:
+
+| Key | Values | Result |
+|---|---|---|
+| Composite | a set with fewer or more values than the key has columns | `TActiveRecordException` (`ar_pk_value_count_mismatch`) |
+| Single column | several values in `findByPk()` | `TActiveRecordException` (`ar_primary_key_is_scalar`) |
 
 ```php
 $section = DepSections::finder()->findByPk(3, 7);
@@ -379,10 +386,10 @@ UserRecord::finder()->setInvalidFinderResult(null); // back to the manager setti
 
 `TABLE` may name a database view. Finders work on a view like a table. Writes depend on the view's primary key metadata:
 
-- The view reports no primary key → `save()` on a loaded record and `delete()` throw `TDbException` (`dbtablegateway_no_primary_key_found`). `save()` on a new record sends an `INSERT`, and the database accepts or rejects it.
+- The view reports no primary key → `save()` on a loaded record throws `TDbException` (`dbtablegateway_no_primary_key_found`), and `delete()` throws `TActiveRecordException` (`ar_no_primary_key_found`). `save()` on a new record sends an `INSERT`, and the database accepts or rejects it.
 - The view reports a primary key → the statements are sent, and the database decides.
 
-To make a record class read-only in code, stop the change events. The message file defines `ar_readonly_exception` for this purpose; no built-in code raises it.
+To make a record class read-only in code, stop the change events. The message file defines `ar_readonly_exception` for this purpose.
 
 ```php
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;

@@ -60,6 +60,7 @@ These codes come from the module and the record manager. See [Prado Integration]
 
 | Code | Message | Thrown when | What to do |
 |---|---|---|---|
+| `ar_invalid_db_connection` | `Missing or invalid default database connection for ActiveRecord class '{0:class}', default connection is set by the DbConnection property of TActiveRecordManager.` | A record runs a statement and `getDbConnection()` returns no connection. | Configure `TActiveRecordConfig`, or set the connection of the manager or the record. |
 | `ar_connections_invalid` (configuration) | `The Connections property holds '{0:pair}'; each pair is name=moduleID.` | `TActiveRecordConfig` initializes and a pair of its `Connections` property is not `name=moduleID`. | Write the property as comma-delimited `name=moduleID` pairs. |
 | `ar_connection_unknown` (configuration) | `The record manager has no connection named '{0:name}'. Its connections: {1:registered names}.` | `getConnection()` on the record manager, or a record class with `#[TRecordConnection]`, names a connection that is not registered. | Add the name to `Connections` or register it with `addConnection()`. |
 | `ar_connection_invalid` (configuration) | `The connection '{0:name}' is no data connection; give addConnection() a connection or a function that returns one.` | `addConnection()` receives a value that is neither a data connection nor callable, or the registered function returns something else on first use. | Pass a data connection, or a function that returns one. |
@@ -106,6 +107,9 @@ See [Finders](finders.md). The first two codes are raised only when `InvalidFind
 
 | Code | Message | Thrown when | What to do |
 |---|---|---|---|
+| `ar_invalid_finder_class_name` | `Class name for finder($className) method must not be 'TActiveRecord', you should override the finder() method in your record class or pass in a valid record class name.` | `TActiveRecord::finder()` is called on the base class without a record class name. | Call `finder()` on the record class. |
+| `ar_primary_key_is_scalar` | `Primary key '{1:column}' in table '{0:table}' is one column; '{2:values}' gives several values for one row.` | `findByPk()` receives several values and the table has a one-column primary key. | Pass one value, or call `findAllByPks()` for several rows. |
+| `ar_pk_value_count_mismatch` | `Composite key value count mismatch for table '{0:table}': each row needs one value per primary key column.` | `findByPk()`, `findAllByPks()`, `deleteByPk()`, or `deleteAllByPks()` receives a set of values whose count differs from the columns of a composite primary key. | Pass one value per key column for each row. |
 | `ar_invalid_finder_method` | `Unsupported Active Record finder method '{0:method}'.` | A call to an undefined method of a record is neither a dynamic finder nor a relation name. | Correct the method name. |
 | `ar_invalid_relation_method` | `Active Record '{1:class}' has no relation '{0:relation}' for method '{2:method}'.` | A `with<Relation>()` call names a relation the class does not declare. | Declare the relation or correct the name. |
 
@@ -117,6 +121,7 @@ See [Record Classes](records.md) and [Timestamps and Soft Delete](timestamps.md)
 
 | Code | Message | Thrown when | What to do |
 |---|---|---|---|
+| `ar_no_primary_key_found` | `Table '{0:table}' does not contain any primary key fields.` | `delete()` or `forceDelete()` is called on a record whose table or view reports no primary key. | Delete with `deleteAll()` and a condition, or declare a primary key. |
 | `ar_save_invalid` | `Active Record '{0:class}' cannot be saved after it has been deleted.` | `save()` is called on a record that was deleted. | Create a new record instead of saving the deleted one. |
 | `ar_save_failed` | `Active Record '{0:class}' was not saved: an event handler stopped the write, or the statement changed no row.` | `saveOrFail()` gets `false` from `save()`: an event handler stopped the write, or the statement changed no row. | Check the event handlers and confirm that the row exists. |
 | `ar_delete_invalid` | `Active Record '{0:class}' must be retrieved or saved before it can be deleted, and cannot be deleted twice.` | `delete()` or `forceDelete()` is called on a record that is new or already deleted. | Delete a record that was loaded or saved, and delete it once. |
@@ -281,29 +286,13 @@ See [Scaffold](scaffold.md). These codes are thrown as the framework class `TCon
 
 ---
 
-## Codes Not Thrown
+## Codes for Applications
 
-`messages.txt` defines these codes and no code under `src/` throws them. An application can throw one; [Read-Only Records and Views](records.md#read-only-records-and-views) throws `ar_readonly_exception`.
+`messages.txt` defines this code and no code under `src/` throws it. [Read-Only Records and Views](records.md#read-only-records-and-views) shows a record class that throws it.
 
 | Code | Message |
 |---|---|
-| `ar_column_meta_data_read_only` | `Column meta is read only.` |
-| `ar_invalid_criteria` | `Invalid criteria object, must be a string or instance of TSqlCriteria.` |
-| `ar_invalid_db_connection` | `Missing or invalid default database connection for ActiveRecord class '{0}', default connection is set by the DbConnection property of TActiveRecordManager.` |
-| `ar_invalid_finder_class_name` | `Class name for finder($className) method must not be 'TActiveRecord', you should override the finder() method in your record class or pass in a valid record class name.` |
-| `ar_invalid_table` | `Missing, invalid or no permission for table/view '{0}'.` |
-| `ar_mismatch_args_exception` | `ActiveRecord finder method '{0}' expects {1} parameters but found only {2} parameters instead.` |
-| `ar_mismatch_column_names` | `In dynamic __call() method '{0}', no matching columns were found, valid columns for table '{2}' are '{1}'.` |
-| `ar_missing_pk_values` | `Missing primary key values in forming IN(key1, key2, ...) for table '{0}'.` |
-| `ar_must_copy_from_array_or_object` | `$data in {0}::copyFrom($data) must be an object or an array.` |
-| `ar_no_primary_key_found` | `Table '{0}' does not contain any primary key fields.` |
-| `ar_object_marked_for_removal` | `Active record object already marked for removed.` |
-| `ar_object_must_be_retrieved_before_delete` | `Active Record must be retrieved first before deletion.` |
-| `ar_object_must_not_be_null` | `Active record object must not be null.` |
-| `ar_pk_value_count_mismatch` | `Composite key value count mismatch in forming IN( (key1, key2, ..), (key3, key4, ..)) for table '{0}'.` |
-| `ar_primary_key_is_scalar` | `Primary key '{1}' in table '{0}' is NOT a composite key, invalid value '{2}' used.` |
 | `ar_readonly_exception` | `Active Record '{0}' is read only.` |
-| `ar_relations_undefined` | `Unable to determine Active Record relationships because static array property {0}::${1} is not defined.` |
 
 ---
 

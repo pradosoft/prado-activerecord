@@ -41,6 +41,9 @@ These two settings restore the 1.x result of a mistyped method and of a lazy rel
 
 | Area | 1.x | 2.0 | To keep the 1.x behavior |
 |---|---|---|---|
+| `findByPk()` with more values than the key has columns, such as `findByPk(1, 2)` on a one-column key | the extra values are ignored | throws `TActiveRecordException` (`ar_primary_key_is_scalar` or `ar_pk_value_count_mismatch`) | pass one value per key column |
+| `delete()` on a record whose table has no primary key | returns `false` | throws `TActiveRecordException` (`ar_no_primary_key_found`) | delete with `deleteAll()` and a condition |
+| A composite key with too few values | PHP warning or `TDbException` (`dbtablegateway_pk_value_count_mismatch`) | throws `TActiveRecordException` (`ar_pk_value_count_mismatch`) | catch `TActiveRecordException` |
 | Unknown method on a record, such as `$record->sav()` | returns `null` | throws `TActiveRecordException` (`ar_invalid_finder_method`) | `InvalidFinderResult="Null"` on `TActiveRecordConfig` |
 | Constructor data, `copyFrom()`, and `setColumnValue()` with a name that is no column, relation, or setter of the record class | an unknown name throws `TInvalidOperationException`; an event name, a private member, or a setter of `TActiveRecord`, such as `DbConnection`, is set | throws `TActiveRecordException` (`ar_property_not_assignable`) | none; set the connection with `setDbConnection()` and attach a handler with `attachEventHandler()` |
 | `with<Property>()` that names no relation | returns `null` | throws `TActiveRecordException` (`ar_invalid_relation_method`) | the same setting |

@@ -51,8 +51,8 @@ class TActiveRecordExceptionTest extends \PHPUnit\Framework\TestCase
 
 	public function testConfigurationExceptionUsesTheSameMessageFile()
 	{
-		$e = new TActiveRecordConfigurationException('ar_invalid_table', 'missing_table');
+		$e = new TActiveRecordConfigurationException('ar_no_primary_key_found', 'missing_table');
 		$this->assertStringContainsString("'missing_table'", $e->getMessage());
-		$this->assertStringNotContainsString('ar_invalid_table', $e->getMessage());
+		$this->assertStringNotContainsString('ar_no_primary_key_found', $e->getMessage());
 	}
 }

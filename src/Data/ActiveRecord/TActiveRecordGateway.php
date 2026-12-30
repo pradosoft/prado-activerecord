@@ -419,6 +419,9 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public function getCommand(TActiveRecord $record)
 	{
 		$conn = $record->getDbConnection();
+		if (!$conn instanceof \Prado\Data\IDataConnection) {
+			throw new TActiveRecordException('ar_invalid_db_connection', $record::class);
+		}
 		$connStr = $conn->getConnectionString();
 		$tableInfo = $this->getRecordTableInfo($record);
 		if (!isset($this->_commandBuilders[$connStr])) {
@@ -536,6 +539,45 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
+	 * Checks the shape of primary key values against the key of the table. A table
+	 * without a primary key and an empty value list pass; the command reports them.
+	 *
+	 * | Key | Values | Result |
+	 * |---|---|---|
+	 * | composite | a set whose count differs from the key | `ar_pk_value_count_mismatch` |
+	 * | one column | several values for one row | `ar_primary_key_is_scalar` |
+	 *
+	 * @param \Prado\Data\Common\TDbTableInfo $tableInfo the table of the record.
+	 * @param array $keys the values of one row, or of several rows when $many is true.
+	 * @param bool $many true when $keys may hold one set of values per row.
+	 * @throws TActiveRecordException if the values do not fit the key.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function checkPrimaryKeyValues($tableInfo, array $keys, bool $many): void
+	{
+		$primary = $tableInfo->getPrimaryKeys();
+		$count = count($primary);
+		if ($count === 0 || $keys === []) {
+			return;
+		}
+		$isList = is_array(reset($keys));
+		if ($count === 1) {
+			if (!$many && !$isList && count($keys) > 1) {
+				throw new TActiveRecordException('ar_primary_key_is_scalar', $tableInfo->getTableFullName(), $primary[0], implode(', ', array_map('strval', $keys)));
+			}
+			return;
+		}
+		if ($isList && !$many) {
+			return;
+		}
+		foreach ($isList ? $keys : [$keys] as $values) {
+			if (!is_array($values) || count($values) !== $count) {
+				throw new TActiveRecordException('ar_pk_value_count_mismatch', $tableInfo->getTableFullName());
+			}
+		}
+	}
+
+	/**
 	 * Returns record data matching the given primary key(s). If the table uses
 	 * composite key, specify the name value pairs as an array.
 	 * @param TActiveRecord $record active record instance.
@@ -546,6 +588,9 @@ class TActiveRecordGateway extends \Prado\TComponent
 	{
 		$command = $this->getCommand($record);
 		$builder = $command->getBuilder();
+		if ($keys !== null) {
+			$this->checkPrimaryKeyValues($command->getTableInfo(), is_array($keys) ? $keys : [$keys], false);
+		}
 		$select = $this->getSelectColumns($record, $command->getTableInfo());
 		if ($keys === null || $select === null || !$builder instanceof IDataCriteriaBuilder) {
 			return $command->findByPk($keys);
@@ -572,7 +617,8 @@ class TActiveRecordGateway extends \Prado\TComponent
 		$select = $this->getSelectColumns($record, $tableInfo);
 		$primary = $tableInfo->getPrimaryKeys();
 		$keys = (array) $keys;
-		// The command reports a missing key, no values, and a composite key of the wrong size.
+		$this->checkPrimaryKeyValues($tableInfo, $keys, true);
+		// The command reports a missing key and no values.
 		$isComposite = count($primary) > 1;
 		$isList = !$isComposite || (isset($keys[0]) && is_array($keys[0]));
 		$isValid = count($primary) > 0 && count($keys) > 0
@@ -1223,6 +1269,9 @@ class TActiveRecordGateway extends \Prado\TComponent
 		}
 		$command = $this->getCommand($record);
 		$tableInfo = $command->getTableInfo();
+		if ($primary === [] && count($tableInfo->getColumns()) > 0) {
+			throw new TActiveRecordException('ar_no_primary_key_found', $tableInfo->getTableFullName());
+		}
 		if (($versionColumn = $this->getVersionColumn($record, $tableInfo)) === null) {
 			return $command->deleteByPk($primary);
 		}
@@ -1380,6 +1429,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 	public function deleteRecordsByPk(TActiveRecord $record, $keys)
 	{
 		$command = $this->getCommand($record);
+		$this->checkPrimaryKeyValues($command->getTableInfo(), (array) $keys, true);
 		if (($column = $this->getDeletedAtColumn($record)) !== null) {
 			$builder = $command->getBuilder();
 			$primary = $command->getTableInfo()->getPrimaryKeys();
