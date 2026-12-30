@@ -113,6 +113,19 @@ CREATE TABLE lock_articles (
 );
 GO
 
+DROP TABLE IF EXISTS default_items;
+CREATE TABLE default_items (
+  item_id INT NOT NULL,
+  label VARCHAR(20) DEFAULT 'draft',
+  quoted_label VARCHAR(20) DEFAULT 'it''s',
+  amount INT DEFAULT 3,
+  price DECIMAL(6,2) DEFAULT -1.5,
+  made_at DATETIME2(0) DEFAULT GETDATE(),
+  plain_note VARCHAR(20),
+  PRIMARY KEY (item_id)
+);
+GO
+
 DROP TABLE IF EXISTS stamp_notes;
 CREATE TABLE stamp_notes (
   note_id INT NOT NULL,

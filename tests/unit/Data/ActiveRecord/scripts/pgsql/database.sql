@@ -100,6 +100,18 @@ CREATE TABLE lock_articles (
   PRIMARY KEY (article_id)
 );
 
+DROP TABLE IF EXISTS default_items CASCADE;
+CREATE TABLE default_items (
+  item_id INTEGER NOT NULL,
+  label VARCHAR(20) DEFAULT 'draft',
+  quoted_label VARCHAR(20) DEFAULT 'it''s',
+  amount INTEGER DEFAULT 3,
+  price NUMERIC(6,2) DEFAULT -1.5,
+  made_at TIMESTAMP DEFAULT now(),
+  plain_note VARCHAR(20),
+  PRIMARY KEY (item_id)
+);
+
 DROP TABLE IF EXISTS stamp_notes CASCADE;
 CREATE TABLE stamp_notes (
   note_id INTEGER NOT NULL,

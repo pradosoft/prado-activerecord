@@ -103,6 +103,18 @@ CREATE TABLE lock_articles (
   CONSTRAINT pk_lock_articles PRIMARY KEY (article_id)
 );
 
+DROP TABLE IF EXISTS default_items;
+CREATE TABLE default_items (
+  item_id NUMBER(10) NOT NULL,
+  label VARCHAR2(20) DEFAULT 'draft',
+  quoted_label VARCHAR2(20) DEFAULT 'it''s',
+  amount NUMBER(10) DEFAULT 3,
+  price NUMBER(6,2) DEFAULT -1.5,
+  made_at DATE DEFAULT SYSDATE,
+  plain_note VARCHAR2(20),
+  CONSTRAINT pk_default_items PRIMARY KEY (item_id)
+);
+
 DROP TABLE IF EXISTS stamp_notes;
 CREATE TABLE stamp_notes (
   note_id NUMBER(10) NOT NULL,
