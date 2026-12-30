@@ -244,3 +244,5 @@ $rows = $finder->findAll($criteria);
 - [Queries](queries.md): conditions built from method calls with bound values
 - [Relations](relations.md): `with<Relation>()` on top of any finder
 - [Events](events.md): inspecting the SQL a finder runs
+- [Security](security.md): which arguments are bound and which are SQL text
+- [Error Reference](errors.md#finders): the finder error codes

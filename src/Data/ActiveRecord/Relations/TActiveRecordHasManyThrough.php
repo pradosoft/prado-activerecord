@@ -165,7 +165,8 @@ class TActiveRecordHasManyThrough extends TActiveRecordRelation
 	}
 
 	/**
-	 * @throws TActiveRecordException always (`ar_relation_through_query`); the relation has no keys of its own.
+	 * Throws always. The relation has no keys of its own.
+	 * @throws TActiveRecordException always (`ar_relation_through_query`).
 	 */
 	public function getRelationForeignKeys()
 	{
@@ -173,6 +174,7 @@ class TActiveRecordHasManyThrough extends TActiveRecordRelation
 	}
 
 	/**
+	 * Throws always. The relation cannot be read as one query.
 	 * @throws TActiveRecordException always (`ar_relation_through_query`).
 	 */
 	public function createQuery(): TActiveRecordQuery
@@ -181,6 +183,7 @@ class TActiveRecordHasManyThrough extends TActiveRecordRelation
 	}
 
 	/**
+	 * Throws always. The relation cannot be joined.
 	 * @param string $type the join type.
 	 * @throws TActiveRecordException always (`ar_relation_through_query`).
 	 */

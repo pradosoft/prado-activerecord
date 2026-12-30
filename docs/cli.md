@@ -232,3 +232,5 @@ class PlayersRecord extends TActiveRecord
 - [Prado Integration](integration.md): the module that registers the command
 - [Record Classes](records.md): what to add to a generated class
 - [Migration](migration.md): how registration changed from the framework-bundled action
+- [Tutorial](tutorial.md): the commands in a complete application
+- [Security](security.md#migrations-and-the-command-line): who runs the command line

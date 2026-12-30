@@ -51,6 +51,9 @@ final class TMorphOne extends TRecordRelation
 		parent::__construct($recordClass, $name, null, [], false, $inverse);
 	}
 
+	/**
+	 * @return string `TActiveRecord::HAS_ONE`.
+	 */
 	public function getType(): string
 	{
 		return TActiveRecord::HAS_ONE;

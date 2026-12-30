@@ -173,3 +173,4 @@ The record events `OnSaved`, `OnInserted`, `OnUpdated`, and `OnDeleted` are rais
 - [Events](events.md): the events around a write
 - [Relations](relations.md): cascade on save and relation writes
 - [Record Classes](records.md): `save()`, `insertOrIgnore()`, and `upsert()`
+- [Database Support](databases.md): locks, retries, and MERGE per database

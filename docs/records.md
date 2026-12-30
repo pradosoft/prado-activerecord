@@ -265,9 +265,14 @@ public function __construct($data = [], $connection = null)
 
 ```php
 $user = new UserRecord(['username' => 'guest', 'email' => 'guest@example.com']);
-$user->copyFrom($this->Request->getItems()); // array
+
+// Request data: copy the keys the form may set, and no others.
+$input = $this->Request->toArray();
+$user->copyFrom(array_intersect_key($input, array_flip(['username', 'email'])));
 $user->save();
 ```
+
+`copyFrom()` and the constructor assign every key of the data, and the keys are not limited to columns. Pass request data through a list of allowed keys; see [Security](security.md#assigning-request-data).
 
 ---
 
@@ -427,3 +432,7 @@ try {
 - [Relations](relations.md): `$RELATIONS` and related records
 - [Events](events.md): `OnInsert`, `OnUpdate`, `OnDelete`
 - [Prado Integration](integration.md): connections and the manager
+- [Security](security.md): assigning request data to a record
+- [Testing Records](testing.md): records in a test
+- [Error Reference](errors.md): every error code
+- [API Index](api.md#tactiverecord): every public method of `TActiveRecord`

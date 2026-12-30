@@ -52,6 +52,9 @@ final class THasManyThrough extends TRecordRelation
 		parent::__construct($recordClass, $path);
 	}
 
+	/**
+	 * @return string `TActiveRecord::HAS_MANY_THROUGH`.
+	 */
 	public function getType(): string
 	{
 		return TActiveRecord::HAS_MANY_THROUGH;

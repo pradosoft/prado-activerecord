@@ -81,6 +81,7 @@
 		"db-ibm": "vendor/bin/phpunit --testsuite db-ibm",
 		"dbtest": "vendor/bin/phpunit --testsuite unit,db-sqlite,db-mysql",
 		"mutation": "infection --threads=max",
+		"docs": "@php tests/test_tools/build_api_reference.php",
 		"coverage": [
 			"@putenv XDEBUG_MODE=coverage",
 			"vendor/bin/phpunit --testsuite unit,db-sqlite --coverage-text"

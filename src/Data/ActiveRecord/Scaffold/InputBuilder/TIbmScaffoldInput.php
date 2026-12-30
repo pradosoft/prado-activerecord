@@ -17,6 +17,9 @@ use Prado\Prado;
 /**
  * TIbmScaffoldInput class.
  *
+ * TIbmScaffoldInput builds the Scaffold inputs for the columns of an IBM DB2 table.
+ * It chooses the control from the DB2 column type.
+ *
  * @author Cesar Ramos <cramos[at]gmail[dot]com>
  * @link https://github.com/pradosoft/prado
  */

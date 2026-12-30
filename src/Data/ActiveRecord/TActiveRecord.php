@@ -201,11 +201,26 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 {
 	use TReflectionClassTrait;
 
+	/**
+	 * A relation to the one record that this record's foreign key names.
+	 */
 	public const BELONGS_TO = 'BELONGS_TO';
+	/**
+	 * A relation to the one record whose foreign key names this record.
+	 */
 	public const HAS_ONE = 'HAS_ONE';
+	/**
+	 * A relation to the records whose foreign key names this record.
+	 */
 	public const HAS_MANY = 'HAS_MANY';
+	/**
+	 * A relation to the records that an association table links to this record.
+	 */
 	public const MANY_TO_MANY = 'MANY_TO_MANY';
-	/** @since 2.0.0 of prado-activerecord */
+	/**
+	 * A relation to the records at the end of a chain of this record's other relations.
+	 * @since 2.0.0 of prado-activerecord
+	 */
 	public const HAS_MANY_THROUGH = 'HAS_MANY_THROUGH';
 
 	/**
@@ -215,8 +230,17 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 */
 	public const MORPH_TO = 'MORPH_TO';
 
+	/**
+	 * The record state of a record that has no row yet. `save()` inserts it.
+	 */
 	public const STATE_NEW = 0;
+	/**
+	 * The record state of a record that a finder read or a write stored. `save()` updates its row.
+	 */
 	public const STATE_LOADED = 1;
+	/**
+	 * The record state after `delete()` removed the row.
+	 */
 	public const STATE_DELETED = 2;
 
 	/**
@@ -2443,6 +2467,7 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
+	 * Sets the row values that change tracking compares the properties with.
 	 * @param ?array<string, mixed> $value property name => database value; null marks the row
 	 *   values unknown, so every column counts as modified.
 	 * @since 2.0.0 of prado-activerecord

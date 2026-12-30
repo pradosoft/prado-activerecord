@@ -325,3 +325,4 @@ Every record and finder of a class that extends `LoggedRecord` logs the commands
 - [Transactions](transactions.md): `transaction()` and savepoints
 - [Prado Integration](integration.md): reaching the gateway through the manager
 - [Finders](finders.md): the calls that raise command events
+- [Testing Records](testing.md): counting statements through the command events

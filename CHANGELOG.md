@@ -10,6 +10,7 @@ Version 2.0 is developed on the `v2` branch (#14). A record class written for ve
 
 ### Added
 
+- Documentation: a tutorial that builds an application, a page on the seven databases, a security page, a page on testing records, an error reference of every `ar_*` code, and an API index that `composer docs` generates from the docblocks. A unit test keeps the index, the error reference, the links, and the PHP examples in step with the code.
 - Mapping attributes in `Prado\Data\ActiveRecord\Attributes`: `TRecordTable` names the table of a record class, `TRecordColumn` maps a property to a column with another name, and `THasMany`, `THasOne`, `TBelongsTo`, and `TManyToMany` declare a relation on a property. `TActiveRecordDefinition` holds the table, column mapping, and relations a class states, from the attributes and from `TABLE`, `$COLUMN_MAPPING`, and `$RELATIONS`; `TActiveRecord::getRecordDefinition()` returns it. See [Mapping Attributes](docs/attributes.md).
 - Typed column properties. A typed property without a default value reads as `null` in `save()`, `toArray()`, `getViewData()`, and `getRecordColumnValues()` until it is assigned.
 - A relation attribute on a typed property without a default value loads the relation on the first read. PHP calls `__get()` for the property, because the record unsets it when it is constructed and unserialized.

@@ -74,6 +74,9 @@ use Prado\TComponentReflection;
  */
 class TActiveRecordGateway extends \Prado\TComponent
 {
+	/**
+	 * The command builder class the gateway creates for a table when `DataGatewayClass` is not set.
+	 */
 	public const DEFAULT_DATA_GATEWAY_CLASS = \Prado\Data\DataGateway\TDataGatewayCommand::class;
 
 	/**
@@ -408,8 +411,10 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
-	 * @param TActiveRecord $record
-	 * @return TDataGatewayCommand
+	 * Returns the command builder for the table of a record on the record's connection.
+	 * The gateway keeps one per connection and table.
+	 * @param TActiveRecord $record the record.
+	 * @return TDataGatewayCommand the command builder.
 	 */
 	public function getCommand(TActiveRecord $record)
 	{

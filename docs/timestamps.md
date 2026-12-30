@@ -180,3 +180,4 @@ TActiveRecordManager::getInstance()->setUserIdProvider(fn () => Prado::getApplic
 - [Attributes](attributes.md): the mapping attributes and the casts
 - [Queries](queries.md): `withDeleted()`, `onlyDeleted()`, and the set-based writes
 - [Events](events.md): the events a delete and a restore raise
+- [Testing Records](testing.md): fixed times and UUIDs in a test

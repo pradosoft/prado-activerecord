@@ -18,7 +18,7 @@ An application that still uses the Active Record bundled with the framework move
 composer require pradosoft/prado-activerecord:^2.0
 ```
 
-Until 2.0.0 is tagged, the code is on the `v2` branch: `composer require pradosoft/prado-activerecord:dev-v2`.
+Until 2.0.0 is tagged, the code is on the `v2` branch: `composer require pradosoft/prado-activerecord:2.x-dev`.
 
 ## Steps
 
@@ -168,8 +168,12 @@ class PlayerRecord extends TActiveRecord
 3. Load a page with each Scaffold control and save a row with a null column.
 4. Run `prado-cli help` and confirm `activerecord/generate`, `activerecord/generate-all`, and `migrate` are listed.
 
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Upgrading to 2.0
+
 ## See Also
 
 - [Migration guide](migration.md): from the framework's bundled Active Record to the package
 - [Changelog](../CHANGELOG.md): every change of 2.0.0
 - [Mapping Attributes](attributes.md), [Queries](queries.md), [Transactions](transactions.md), [Timestamps and Soft Delete](timestamps.md), [Migrations](migrations.md)
+- [Error Reference](errors.md): the error codes the changed defaults throw
+- [Database Support](databases.md): the differences between the databases

@@ -1,4 +1,4 @@
-[← Documentation index](README.md)
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Migrations
 
 # Migrations
 
@@ -270,7 +270,12 @@ A deployment script or a test can run the manager without the command line. Exce
 
 ---
 
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Migrations
+
 ## See Also
 
 - [Command Line](cli.md) for `activerecord/generate`, which writes record classes from the tables a migration creates
 - [Transactions](transactions.md)
+- [Database Support](databases.md): the column types and the operations per database
+- [Tutorial](tutorial.md): migrations in a complete application
+- [Testing Records](testing.md): migrations in a test

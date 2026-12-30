@@ -1,3 +1,5 @@
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Mapping Attributes
+
 # Mapping Attributes
 
 Version 2.0 declares a record class with PHP attributes and typed properties. The attributes are in `Prado\Data\ActiveRecord\Attributes`. A class written for version 1, with the `TABLE` constant, `$COLUMN_MAPPING`, and `$RELATIONS`, runs unchanged, and one class can use both forms.
@@ -293,3 +295,40 @@ $definition->getColumnMapping();             // ['id' => 'id', 'name' => 'name',
 $definition->getRelations();                 // ['players' => ['players', ['HAS_MANY', PlayerRecord::class, 'team_id']]]
 $definition->getLazyRelationProperties();    // ['players']
 ```
+
+`TActiveRecordDefinition::of(TeamRecord::class)` returns the same object without a record.
+
+| Method | Returns |
+|---|---|
+| `getClassName()` | the record class |
+| `getTableName()` | the table that `TRecordTable` states; null when no attribute states one |
+| `getConnectionName()` | the connection name that `TRecordConnection` states; null for the default connection |
+| `getPropertyNames()` | the public instance properties, in declaration order |
+| `getColumnMapping()` | lower case column name => property name |
+| `getScalarPropertyTypes()` | property name => `int`, `float`, `bool`, or `string`, for the typed scalar properties |
+| `getCasts()` | property name => `IRecordCast` |
+| `getRelations()` | lower case relation name => the property and its declaration |
+| `getLazyRelationProperties()` | the relation properties that load on the first read |
+| `getCascadeRelations()` | the relation properties with `cascade: true` |
+| `getVersionProperty()` | the property with `TRecordVersion`; null when the class has none |
+| `getCreatedAtProperty()`, `getUpdatedAtProperty()`, `getDeletedAtProperty()` | the property with that time attribute; null when the class has none |
+| `getCreatedByProperty()`, `getUpdatedByProperty()` | the property with that user attribute; null when the class has none |
+| `getUuidProperties()` | property name => UUID version, for the properties with `TRecordUuid` |
+| `getGeneratedProperties()` | property name => whether an update reads the value back, for the properties with `TRecordGenerated` |
+| `getEventHandlers()` | lower case event name => the methods with `TRecordEventHandler` |
+| `getIsUninitializedProperty($name)` | true for a typed property without a default value |
+
+The [API Index](api.md#tactiverecorddefinition) lists the signatures.
+
+---
+
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Mapping Attributes
+
+## See Also
+
+- [Record Classes](records.md): the version 1 declarations, record state, and `copyFrom()`
+- [Relations](relations.md): the relation types and their loading
+- [Timestamps and Soft Delete](timestamps.md): the time, UUID, and user attributes
+- [Events](events.md): `TRecordEventHandler`
+- [Command Line](cli.md): generating a class with attributes
+- [API Index](api.md#attributes): every attribute class

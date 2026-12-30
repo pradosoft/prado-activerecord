@@ -38,6 +38,9 @@ use Prado\TPropertyValue;
  */
 class TActiveRecordManager extends \Prado\TComponent
 {
+	/**
+	 * The gateway class the manager creates when `GatewayClass` is not set.
+	 */
 	public const DEFAULT_GATEWAY_CLASS = \Prado\Data\ActiveRecord\TActiveRecordGateway::class;
 
 	/**

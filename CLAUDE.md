@@ -175,6 +175,15 @@ The bootstrap (`tests/test_tools/phpunit_bootstrap.php`) loads the Composer auto
 - `PradoUnit::snapshotStatic(Cls::class)` / `PradoUnit::restoreStatic(Cls::class, $snap)`: same for static state.
 - `TActiveRecordManager::getInstance()` keeps its singleton in a function-static variable. A test that replaces it (any `TActiveRecordConfig::init()` call does) must capture the previous instance and pass it back to `getInstance($previous)` in a `finally` block.
 
+## Documentation Pages
+
+`docs/` holds the guide. `tests/unit/Data/ActiveRecord/Docs/DocumentationTest.php` (unit suite) fails when a page falls out of step with the code:
+
+- `docs/api.md` is generated. After a change of a public signature, a constant, or the first sentence of a docblock, run `composer docs`. Every public constant and method needs a docblock description.
+- `docs/errors.md` has a row for every code of `messages.txt`. Add the row with the code.
+- Every relative link and `#anchor` resolves, `docs/README.md` links every page, and every page starts with the breadcrumb line and one `#` title.
+- Every ```` ```php ```` block parses as statements, class members, or a method signature. A template example uses ```` ```xml ````.
+
 ## Code Style
 
 - Indentation: **tabs** (not spaces)

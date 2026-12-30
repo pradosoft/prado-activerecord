@@ -33,6 +33,12 @@ namespace Prado\Data\ActiveRecord;
  */
 class TActiveRecordInvalidFinderResult extends \Prado\TEnumerable
 {
+	/**
+	 * An unknown method name returns null.
+	 */
 	public const Null = 'Null';
+	/**
+	 * An unknown method name throws a `TActiveRecordException`.
+	 */
 	public const Exception = 'Exception';
 }

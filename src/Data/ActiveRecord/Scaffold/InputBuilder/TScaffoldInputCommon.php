@@ -31,6 +31,11 @@ use Prado\Web\UI\WebControls\TValidatorDisplayStyle;
 /**
  * TScaffoldInputCommon class.
  *
+ * TScaffoldInputCommon holds the control factories that the driver input builders
+ * share: check box, text box, multi-line text box, integer and decimal inputs with
+ * validators, date, time, and date-time inputs, and the lists of enumerated values.
+ * A driver class extends it and maps each column type to one factory in `createControl()`.
+ *
  * @link https://github.com/pradosoft/prado
  */
 class TScaffoldInputCommon extends TScaffoldInputBase

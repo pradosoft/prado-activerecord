@@ -65,6 +65,9 @@ final class TMorphTo extends TRecordRelation
 		return $this->types;
 	}
 
+	/**
+	 * @return string `TActiveRecord::MORPH_TO`.
+	 */
 	public function getType(): string
 	{
 		return TActiveRecord::MORPH_TO;

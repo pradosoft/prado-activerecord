@@ -15,6 +15,10 @@ namespace Prado\Data\ActiveRecord\Exceptions;
 /**
  * TActiveRecordConfigurationException class
  *
+ * TActiveRecordConfigurationException reports a mistake in the declaration of a
+ * record class or in the module configuration, such as two version properties on
+ * one class or an event handler attribute on a static method.
+ *
  * @author Wei Zhuo <weizho[at]gmail[dot]com>
  * @since 3.1
  */

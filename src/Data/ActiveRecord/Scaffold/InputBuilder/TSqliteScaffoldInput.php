@@ -16,6 +16,9 @@ use Prado\Prado;
 /**
  * TSqliteScaffoldInput class.
  *
+ * TSqliteScaffoldInput builds the Scaffold inputs for the columns of an SQLite
+ * table. It chooses the control from the declared column type.
+ *
  * @link https://github.com/pradosoft/prado
  */
 class TSqliteScaffoldInput extends TScaffoldInputCommon

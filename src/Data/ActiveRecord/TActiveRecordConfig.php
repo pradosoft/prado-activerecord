@@ -101,7 +101,13 @@ use Prado\TPropertyValue;
  */
 class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 {
+	/**
+	 * The manager class the module creates when `ManagerClass` is not set.
+	 */
 	public const DEFAULT_MANAGER_CLASS = \Prado\Data\ActiveRecord\TActiveRecordManager::class;
+	/**
+	 * The gateway class the manager creates when `GatewayClass` is not set.
+	 */
 	public const DEFAULT_GATEWAY_CLASS = \Prado\Data\ActiveRecord\TActiveRecordGateway::class;
 
 	/**
@@ -288,7 +294,9 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 	}
 
 	/**
-	 * @return TActiveRecordManager
+	 * Returns the record manager of the module. The first call creates an instance of
+	 * `ManagerClass` and makes it the manager that `TActiveRecordManager::getInstance()` returns.
+	 * @return TActiveRecordManager the record manager.
 	 */
 	public function getManager()
 	{

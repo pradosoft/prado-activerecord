@@ -27,7 +27,16 @@ namespace Prado\Data\ActiveRecord;
  */
 enum TActiveRecordDeletedRows: string
 {
+	/**
+	 * Reads the rows that are not deleted.
+	 */
 	case Exclude = 'Exclude';
+	/**
+	 * Reads every row.
+	 */
 	case Include = 'Include';
+	/**
+	 * Reads the deleted rows.
+	 */
 	case Only = 'Only';
 }

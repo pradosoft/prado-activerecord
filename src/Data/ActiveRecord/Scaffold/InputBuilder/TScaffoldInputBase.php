@@ -47,6 +47,9 @@ use Prado\Exceptions\TConfigurationException;
  */
 class TScaffoldInputBase implements IScaffoldInput
 {
+	/**
+	 * The ID of the main input control of a scaffold item.
+	 */
 	public const DEFAULT_ID = IScaffoldInput::DEFAULT_ID;
 
 	/**

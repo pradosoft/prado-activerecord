@@ -12,6 +12,7 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Upgrading to 2.0](upgrading.md) | Changed behavior from 1.x, the settings that restore it, what to search for, and the order to adopt the 2.0 features |
 | [Prado Integration](integration.md) | Registering `TActiveRecordConfig` as an application module, connection and cache settings, multiple connections, manager and gateway events, binding records to template controls |
 | [Quick Start](quickstart.md) | Minimal working example: install, module, table, record class, find, save, delete |
+| [Tutorial](tutorial.md) | A notes application from an empty directory: install, `application.xml`, migrations with the schema builder, record classes with attributes, finders, queries, relations, a transaction, and a Scaffold page |
 | [Record Classes](records.md) | `TABLE` and `table()`, columns, insert or ignore and upsert, `finder()`, primary keys, record state, `copyFrom()`, `toArray()`, serialization, `InvalidFinderResult`, read-only records |
 | [Finders](finders.md) | `find`, `findAll`, `findByPk`, `findAllByPks`, `findBySql`, `count`, `deleteAll`, dynamic finders, parameter binding, `TActiveRecordCriteria` |
 | [Queries](queries.md) | `TActiveRecordQuery` (2.0): `query()`, `where()` and its forms, ordering and limits, `all`, `one`, `count`, aggregates, `chunk()`, `each()` and `stream()`, set-based `update()`, `insert()` and `delete()`, `join()`, `groupBy()` and `rows()`, `with()` and nested eager loading, `withCount()`, `rowsInto()`, relations as queries |
@@ -23,6 +24,11 @@ Active Record wraps one row of a database table or view in a PHP object. A recor
 | [Scaffold](scaffold.md) | `TScaffoldView`, `TScaffoldListView`, `TScaffoldEditView`, `TScaffoldSearch`, edit renderers, input builders, `style.css` |
 | [Command Line](cli.md) | `prado-cli activerecord/generate` and `activerecord/generate-all` |
 | [Migrations](migrations.md) | `TMigration`, `prado-cli migrate/status`, `up`, `down`, and `create`, the schema builder, the version table, transactions per database, `TMigrationManager` (2.0) |
+| [Database Support](databases.md) | The seven databases: driver names, the feature matrix, the statements of `insertOrIgnore()` and `upsert()`, the column types of the schema builder, the Scaffold controls, and notes per database |
+| [Security](security.md) | Which arguments are bound and which are SQL text, sorting and paging by request input, assigning request data, the write guards, output, the command line, serialization |
+| [Testing Records](testing.md) | An in-memory SQLite connection per test, the state to reset, fixed times and UUIDs, counting statements, migrations in a test |
+| [Error Reference](errors.md) | Every `ar_*` error code: the message, when it is thrown, and what to do |
+| [API Index](api.md) | Every class with its constants and public methods, generated from the docblocks |
 
 ## TActiveRecord Quick Reference
 

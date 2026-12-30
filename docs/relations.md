@@ -545,3 +545,5 @@ All classes live in `Prado\Data\ActiveRecord\Relations`.
 - [Queries](queries.md): `with()`, nested eager loading, and relations as queries
 - [Record Classes](records.md): declared properties and `__get()`
 - [Events](events.md): the commands relation queries raise
+- [Database Support](databases.md): foreign key metadata per database
+- [Error Reference](errors.md): the relation error codes

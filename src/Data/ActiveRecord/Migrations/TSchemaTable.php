@@ -97,6 +97,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds an `integer` column.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -106,6 +107,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `bigInteger` column.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -115,6 +117,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `string` column of at most `$length` characters.
 	 * @param string $name the column name.
 	 * @param int $length the most characters the column holds.
 	 * @return TSchemaColumn the column.
@@ -125,6 +128,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `text` column of unlimited length.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -134,6 +138,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `boolean` column.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -143,6 +148,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `decimal` column of `$precision` digits, `$scale` of them after the decimal point.
 	 * @param string $name the column name.
 	 * @param int $precision the number of digits.
 	 * @param int $scale the number of digits after the decimal point.
@@ -154,6 +160,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `float` column of double precision.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -163,6 +170,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `date` column.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -172,6 +180,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `dateTime` column, a date with a time of day.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */
@@ -181,6 +190,7 @@ class TSchemaTable
 	}
 
 	/**
+	 * Adds a `binary` column of unlimited length.
 	 * @param string $name the column name.
 	 * @return TSchemaColumn the column.
 	 */

@@ -35,8 +35,20 @@ namespace Prado\Data\ActiveRecord;
  */
 class TActiveRecordLazyLoading extends \Prado\TEnumerable
 {
+	/**
+	 * The read loads the relation for every record of the result with one query.
+	 */
 	public const Batch = 'Batch';
+	/**
+	 * The read loads the relation for the one record.
+	 */
 	public const Single = 'Single';
+	/**
+	 * The read loads as `Batch` and logs a warning that names the class and the relation.
+	 */
 	public const Log = 'Log';
+	/**
+	 * The read throws a `TActiveRecordException` (`ar_lazy_load_guard`).
+	 */
 	public const Exception = 'Exception';
 }

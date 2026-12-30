@@ -368,3 +368,6 @@ $this->tryToUpdateAR($student, true);
 - [Record Classes](records.md): `TABLE`, columns, `finder()`, `InvalidFinderResult`
 - [Events](events.md): `OnCreateCommand` and `OnExecuteCommand` parameters
 - [Command Line](cli.md): the `activerecord` command the module registers
+- [Database Support](databases.md): the driver names
+- [Testing Records](testing.md): the manager and connections in a test
+- [Security](security.md): connection credentials

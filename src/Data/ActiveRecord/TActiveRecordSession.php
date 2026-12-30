@@ -54,6 +54,9 @@ class TActiveRecordSession
 	/** @var WeakMap<TActiveRecord, string> record => the identity key it is kept under. */
 	private WeakMap $_keys;
 
+	/**
+	 * Creates an empty session.
+	 */
 	public function __construct()
 	{
 		$this->_keys = new WeakMap();

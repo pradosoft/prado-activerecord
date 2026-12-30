@@ -51,6 +51,9 @@ final class TMorphMany extends TRecordRelation
 		parent::__construct($recordClass, $name, null, [], false, $inverse);
 	}
 
+	/**
+	 * @return string `TActiveRecord::HAS_MANY`.
+	 */
 	public function getType(): string
 	{
 		return TActiveRecord::HAS_MANY;

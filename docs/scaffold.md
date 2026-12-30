@@ -445,3 +445,5 @@ To use another stylesheet, set `EnableDefaultStyle="false"` and register your ow
 - [Record Classes](records.md): the record class a scaffold control renders
 - [Finders](finders.md): `SearchCondition` and `SearchParameters` are a `TActiveRecordCriteria`
 - [Prado Integration](integration.md): the module and connection the controls use
+- [Database Support](databases.md#scaffold-inputs): the control per column type and database
+- [Security](security.md#scaffold-column-lists): the column lists and authorization

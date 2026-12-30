@@ -64,3 +64,14 @@ After installing the package:
 2. Load a page that uses a record class and a page that uses a Scaffold control.
 3. Run `prado-cli help` in the application directory and confirm `activerecord/generate` and `activerecord/generate-all` are listed.
 4. Run the application's own tests against its record classes.
+
+---
+
+[prado-activerecord](../README.md) -> [ActiveRecord Docs](README.md) -> Migration
+
+## See Also
+
+- [Upgrading to 2.0](upgrading.md): the changes from version 1
+- [Prado Integration](integration.md): the module and its properties
+- [Quick Start](quickstart.md): a minimal application
+- [Database Support](databases.md): the differences between the databases

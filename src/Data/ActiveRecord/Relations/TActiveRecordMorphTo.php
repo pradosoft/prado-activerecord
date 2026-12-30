@@ -112,7 +112,8 @@ class TActiveRecordMorphTo extends TActiveRecordRelation
 	}
 
 	/**
-	 * @throws TActiveRecordException always (`ar_relation_morph_query`); the related table depends on the row.
+	 * Throws always. The related table depends on the row.
+	 * @throws TActiveRecordException always (`ar_relation_morph_query`).
 	 */
 	public function getRelationForeignKeys()
 	{
@@ -120,6 +121,7 @@ class TActiveRecordMorphTo extends TActiveRecordRelation
 	}
 
 	/**
+	 * Throws always. The relation cannot be read as one query.
 	 * @throws TActiveRecordException always (`ar_relation_morph_query`).
 	 */
 	public function createQuery(): TActiveRecordQuery
@@ -128,6 +130,7 @@ class TActiveRecordMorphTo extends TActiveRecordRelation
 	}
 
 	/**
+	 * Throws always. The relation cannot be joined.
 	 * @param string $type the join type.
 	 * @throws TActiveRecordException always (`ar_relation_morph_query`).
 	 */

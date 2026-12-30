@@ -208,6 +208,20 @@ prado-cli activerecord/generate-all Application.database soap overwrite "" Recor
 
 `<output>` is a PRADO dot namespace that must resolve inside the application directory. `TActiveRecordConfig::init()` registers the action with the shell application; without the module the action is absent from `prado-cli help`. See [docs/cli.md](docs/cli.md).
 
+## Documentation
+
+The guide is in [docs/](docs/README.md).
+
+| Start | Reference | Topics |
+|---|---|---|
+| [Quick Start](docs/quickstart.md) | [API Index](docs/api.md) | [Record Classes](docs/records.md), [Mapping Attributes](docs/attributes.md) |
+| [Tutorial](docs/tutorial.md) | [Error Reference](docs/errors.md) | [Finders](docs/finders.md), [Queries](docs/queries.md), [Relations](docs/relations.md) |
+| [Prado Integration](docs/integration.md) | [Database Support](docs/databases.md) | [Events](docs/events.md), [Transactions](docs/transactions.md), [Identity Map Session](docs/session.md) |
+| [Migration from the framework](docs/migration.md) | [Security](docs/security.md) | [Timestamps and Soft Delete](docs/timestamps.md), [Migrations](docs/migrations.md) |
+| [Upgrading to 2.0](docs/upgrading.md) | [Testing Records](docs/testing.md) | [Scaffold](docs/scaffold.md), [Command Line](docs/cli.md) |
+
+`composer docs` rebuilds the API index from the docblocks. The unit suite checks that the index matches the code, that the error reference lists every error code, that every link between the pages resolves, and that every PHP example parses.
+
 ## Development
 
 ### Setup

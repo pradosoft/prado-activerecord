@@ -463,3 +463,6 @@ $best = $team->getRelationQuery('players')->max('score');
 - [Finders](finders.md): the finder methods and `TActiveRecordCriteria`
 - [Relations](relations.md): declaring relations, `with<Relation>()`, lazy loading
 - [Mapping Attributes](attributes.md): typed properties and casts
+- [Security](security.md): column checks and bound values of a query
+- [Database Support](databases.md): the differences between the databases
+- [API Index](api.md#tactiverecordquery): every public method of `TActiveRecordQuery`

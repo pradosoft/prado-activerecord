@@ -38,6 +38,11 @@ class TActiveRecordRelationContext
 	private $_relation; //data from an entry of TActiveRecord::$RELATION
 	private $_fkeys;
 
+	/**
+	 * @param \Prado\Data\ActiveRecord\TActiveRecord $record the source record.
+	 * @param ?string $property the relation property of the source record.
+	 * @param ?array $relation the declaration of the relation, as an entry of `$RELATIONS`.
+	 */
 	public function __construct($record, $property = null, $relation = null)
 	{
 		$this->_record = $record;
@@ -54,6 +59,9 @@ class TActiveRecordRelationContext
 		return $this->_relation !== null;
 	}
 
+	/**
+	 * @return mixed the value the relation property of the source record holds.
+	 */
 	public function getPropertyValue()
 	{
 		$obj = $this->getSourceRecord();
@@ -217,8 +225,10 @@ class TActiveRecordRelationContext
 	}
 
 	/**
-	 * @param mixed $updateBelongsTo
-	 * @return bool
+	 * Saves the records that the relation properties of the source record hold.
+	 * A property that holds no record is passed over.
+	 * @param bool $updateBelongsTo true to cover the BELONGS_TO relations only; false to cover every other relation.
+	 * @return bool true when every relation handler saved its records.
 	 */
 	public function updateAssociatedRecords($updateBelongsTo = false)
 	{

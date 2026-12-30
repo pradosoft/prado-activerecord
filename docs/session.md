@@ -94,3 +94,4 @@ $user = $session->get(UserRecord::finder(), 7) ?? UserRecord::finder()->findByPk
 - [Relations](relations.md): the loads that share records in a session
 - [Transactions](transactions.md): `transaction()`, which pairs with a session for a unit of work
 - [Prado Integration](integration.md): the record manager
+- [Testing Records](testing.md): the session in a test

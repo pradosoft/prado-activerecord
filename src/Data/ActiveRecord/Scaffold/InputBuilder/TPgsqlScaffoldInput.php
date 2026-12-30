@@ -16,6 +16,9 @@ use Prado\Prado;
 /**
  * TPgsqlScaffoldInput class.
  *
+ * TPgsqlScaffoldInput builds the Scaffold inputs for the columns of a PostgreSQL
+ * table. It chooses the control from the PostgreSQL column type.
+ *
  * @link https://github.com/pradosoft/prado
  */
 class TPgsqlScaffoldInput extends TScaffoldInputCommon

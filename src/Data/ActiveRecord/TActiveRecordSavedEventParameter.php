@@ -28,8 +28,17 @@ namespace Prado\Data\ActiveRecord;
  */
 class TActiveRecordSavedEventParameter extends \Prado\TEventParameter
 {
+	/**
+	 * The operation of `save()` on a new record and of `insertOrIgnore()`.
+	 */
 	public const INSERT = 'insert';
+	/**
+	 * The operation of `save()` on a loaded record.
+	 */
 	public const UPDATE = 'update';
+	/**
+	 * The operation of `upsert()`.
+	 */
 	public const UPSERT = 'upsert';
 
 	/**

@@ -16,6 +16,9 @@ use Prado\Prado;
 /**
  * TMysqlScaffoldInput class.
  *
+ * TMysqlScaffoldInput builds the Scaffold inputs for the columns of a MySQL or
+ * MariaDB table. It chooses the control from the MySQL column type.
+ *
  * @link https://github.com/pradosoft/prado
  */
 class TMysqlScaffoldInput extends TScaffoldInputCommon

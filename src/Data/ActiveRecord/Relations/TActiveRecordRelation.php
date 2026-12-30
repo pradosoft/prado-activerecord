@@ -104,6 +104,10 @@ abstract class TActiveRecordRelation
 	 */
 	private $_chained = [];
 
+	/**
+	 * @param TActiveRecordRelationContext $context the source record, the property, and the relation declaration.
+	 * @param \Prado\Data\DataGateway\TSqlCriteria $criteria the criteria of the query that reads the source records.
+	 */
 	public function __construct(TActiveRecordRelationContext $context, $criteria)
 	{
 		$this->_context = $context;
