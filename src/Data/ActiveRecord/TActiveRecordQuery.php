@@ -634,6 +634,9 @@ class TActiveRecordQuery
 				$foreign = $context->getForeignRecordFinder();
 				$tableInfo = $foreign->getRecordTableInfo();
 				$table = $tableInfo->getTableFullName();
+				if ($foreign->getDbConnection() !== $this->getRecordFinder()->getDbConnection()) {
+					throw new TActiveRecordException('ar_query_join_connection', $key, $foreign::class, $this->getRecordFinder()::class);
+				}
 				// The SQL names each table without an alias, so a table joins once.
 				if (in_array($table, [$this->getTableInfo()->getTableFullName(), ...array_column($this->_joins, 'table')], true)) {
 					throw new TActiveRecordException('ar_query_join_table', $key, $table, $this->getRecordFinder()::class);

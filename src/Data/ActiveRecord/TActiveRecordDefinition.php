@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Prado\Data\ActiveRecord;
 
 use Prado\Data\ActiveRecord\Attributes\TRecordColumn;
+use Prado\Data\ActiveRecord\Attributes\TRecordConnection;
 use Prado\Data\ActiveRecord\Attributes\TRecordRelation;
 use Prado\Data\ActiveRecord\Attributes\TRecordTable;
 use Prado\Data\ActiveRecord\Attributes\TRecordCreatedAt;
@@ -73,6 +74,7 @@ class TActiveRecordDefinition
 	private array $_propertyNames = [];
 	/** @var array<string, string> */
 	private array $_scalarPropertyTypes = [];
+	private ?string $_connectionName = null;
 	/** @var array<string, bool> property name => whether an update reads it too */
 	private array $_generatedProperties = [];
 	/** @var array<string, int> property name => UUID version */
@@ -117,6 +119,10 @@ class TActiveRecordDefinition
 		$tables = TComponentReflection::getClassAttributesByType($className, TRecordTable::class);
 		if (isset($tables[0])) {
 			$this->_tableName = $tables[0]->getName();
+		}
+		$connections = TComponentReflection::getClassAttributesByType($className, TRecordConnection::class);
+		if (isset($connections[0]) && $connections[0]->getName() !== '') {
+			$this->_connectionName = $connections[0]->getName();
 		}
 
 		$attributeColumns = [];
@@ -334,6 +340,15 @@ class TActiveRecordDefinition
 	public function getScalarPropertyTypes(): array
 	{
 		return $this->_scalarPropertyTypes;
+	}
+
+	/**
+	 * @return ?string the name of the connection that {@see TRecordConnection} gives the
+	 *   class or a parent; null for the default connection.
+	 */
+	public function getConnectionName(): ?string
+	{
+		return $this->_connectionName;
 	}
 
 	/**

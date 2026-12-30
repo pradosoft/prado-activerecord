@@ -94,3 +94,7 @@ ar_relation_morph_key							= Relation ''{0}'' of ''{1}'' points at ''{2}'', whi
 ar_relation_morph_query						= Relation ''{0}'' of ''{1}'' points at records of several classes; it has no query, join, count, or nested relation. Load it with with() or read the property.
 ar_query_join_table								= Relation ''{0}'' joins the table ''{1}'', which the query of ''{2}'' already reads; a table joins once.
 ar_generated_key									= ''{0}'' has no primary key, so the generated column ''{1}'' cannot be read after a write.
+ar_connection_unknown							= The record manager has no connection named ''{0}''. Its connections: {1}.
+ar_connection_invalid							= The connection ''{0}'' is no data connection; give addConnection() a connection or a function that returns one.
+ar_connections_invalid							= The Connections property holds ''{0}''; each pair is name=moduleID.
+ar_query_join_connection						= Relation ''{0}'' reads ''{1}'' on another connection than ''{2}''; a join reads one database. Load it with with().

@@ -44,6 +44,7 @@ $team->players;     // PlayerRecord[], one query on the first read
 |---|---|---|---|
 | `TRecordTable` | class | table name | `TABLE` constant, `table()` method |
 | `TRecordColumn` | public property | column name, `cast` | `$COLUMN_MAPPING` entry |
+| `TRecordConnection` | class | connection name | `getDbConnection()` override; see [Named connections](integration.md#named-connections) |
 | `TRecordVersion` | public property | none | none; see [Optimistic Locking](#optimistic-locking) |
 | `TRecordGenerated` | public property | `update` | none; see [Values the database generates](records.md#values-the-database-generates) |
 | `TRecordCreatedAt`, `TRecordUpdatedAt` | public property | none | none; see [Timestamps and Soft Delete](timestamps.md) |

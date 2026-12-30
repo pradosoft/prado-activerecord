@@ -42,7 +42,7 @@ class TActiveRecordMigrationAction extends TShellAction
 	protected $action = 'migrate';
 	protected $methods = ['status', 'up', 'down', 'create'];
 	protected $parameters = [null, null, null, 'name'];
-	protected $optional = [['--path=<dir>', '--table=<name>'], ['steps', '--path=<dir>', '--table=<name>'], ['steps', '--path=<dir>', '--table=<name>'], ['--path=<dir>']];
+	protected $optional = [['--path=<dir>', '--table=<name>', '--connection=<name>'], ['steps', '--path=<dir>', '--table=<name>', '--connection=<name>'], ['steps', '--path=<dir>', '--table=<name>', '--connection=<name>'], ['--path=<dir>']];
 	protected $description = [
 		'Runs the database migrations of the application.',
 		'Lists every migration with the time it was applied, or pending.',
@@ -53,6 +53,25 @@ class TActiveRecordMigrationAction extends TShellAction
 
 	private string $_path = '';
 	private string $_table = '';
+	private string $_connection = '';
+
+	/**
+	 * @return string the `--connection` option; empty uses the default connection.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getConnection(): string
+	{
+		return $this->_connection;
+	}
+
+	/**
+	 * @param string $value the name of a connection of the record manager.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setConnection($value): void
+	{
+		$this->_connection = trim((string) $value);
+	}
 
 	/**
 	 * @return string the `--path` option; empty uses the module's `MigrationPath`.
@@ -88,19 +107,19 @@ class TActiveRecordMigrationAction extends TShellAction
 
 	/**
 	 * @param string $methodID the method being run.
-	 * @return string[] the options of every method: `path` and `table`.
+	 * @return string[] the options of every method: `path`, `table`, and `connection`.
 	 */
 	public function options($methodID): array
 	{
-		return ['path', 'table'];
+		return ['path', 'table', 'connection'];
 	}
 
 	/**
-	 * @return array<string, string> `p` for `path` and `t` for `table`.
+	 * @return array<string, string> `p` for `path`, `t` for `table`, and `c` for `connection`.
 	 */
 	public function optionAliases(): array
 	{
-		return ['p' => 'path', 't' => 'table'];
+		return ['p' => 'path', 't' => 'table', 'c' => 'connection'];
 	}
 
 	/**
@@ -176,8 +195,18 @@ class TActiveRecordMigrationAction extends TShellAction
 	 */
 	protected function run(callable $work, bool $createDirectory = false): void
 	{
-		$connection = TActiveRecordManager::getInstance()->getDbConnection();
-		if (!$connection) {
+		$manager = TActiveRecordManager::getInstance();
+		if ($this->getConnection() !== '' && !$manager->hasConnection($this->getConnection())) {
+			$this->_outWriter->writeError('The Active Record module has no connection named "' . $this->getConnection() . '". Check the Connections property of the TActiveRecordConfig module.');
+			return;
+		}
+		try {
+			$connection = $this->getConnection() !== '' ? $manager->getConnection($this->getConnection()) : $manager->getDbConnection();
+		} catch (\Throwable $e) {
+			$this->_outWriter->writeError($e->getMessage());
+			return;
+		}
+		if (!$connection instanceof \Prado\Data\TDbConnection) {
 			$this->_outWriter->writeError('The Active Record module has no database connection. Check the TActiveRecordConfig module in the application configuration.');
 			return;
 		}

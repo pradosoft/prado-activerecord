@@ -68,6 +68,9 @@ class TActiveRecordManager extends \Prado\TComponent
 
 	private ?TActiveRecordSession $_session = null;
 
+	/** @var array<string, callable|\Prado\Data\IDataConnection> the named connections, or the functions that create them */
+	private array $_connections = [];
+
 	/** @var ?callable */
 	private $_userIdProvider;
 
@@ -101,6 +104,81 @@ class TActiveRecordManager extends \Prado\TComponent
 	public function getDbConnection()
 	{
 		return $this->_connection;
+	}
+
+	/**
+	 * Adds a connection under a name. A record class with
+	 * {@see Attributes\TRecordConnection} of the name uses it.
+	 * ```php
+	 * $manager->addConnection('reporting', new TDbConnection($dsn, $user, $password));
+	 * $manager->addConnection('archive', fn () => Prado::getApplication()->getModule('archivedb')->getDbConnection());
+	 * ```
+	 * @param string $name the name; names match without regard to case.
+	 * @param callable|\Prado\Data\IDataConnection $connection the connection, or a function
+	 *   without arguments that returns it. The function runs at the first use.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function addConnection(string $name, $connection): void
+	{
+		if (!$connection instanceof \Prado\Data\IDataConnection && !is_callable($connection)) {
+			throw new Exceptions\TActiveRecordConfigurationException('ar_connection_invalid', $name);
+		}
+		$this->_connections[strtolower($name)] = $connection;
+	}
+
+	/**
+	 * @param string $name the name of a connection.
+	 * @return bool true when {@see addConnection()} added a connection of the name.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function hasConnection(string $name): bool
+	{
+		return isset($this->_connections[strtolower($name)]);
+	}
+
+	/**
+	 * Returns a named connection, active.
+	 * @param string $name the name of a connection.
+	 * @throws Exceptions\TActiveRecordConfigurationException when no connection has the name
+	 *   (`ar_connection_unknown`), or its function returns no connection (`ar_connection_invalid`).
+	 * @return \Prado\Data\IDataConnection the connection.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getConnection(string $name)
+	{
+		$key = strtolower($name);
+		if (!isset($this->_connections[$key])) {
+			throw new Exceptions\TActiveRecordConfigurationException('ar_connection_unknown', $name, implode(', ', $this->getConnectionNames()));
+		}
+		$connection = $this->_connections[$key];
+		if (!$connection instanceof \Prado\Data\IDataConnection) {
+			$connection = $connection();
+			if (!$connection instanceof \Prado\Data\IDataConnection) {
+				throw new Exceptions\TActiveRecordConfigurationException('ar_connection_invalid', $name);
+			}
+			$this->_connections[$key] = $connection;
+		}
+		$connection->setActive(true);
+		return $connection;
+	}
+
+	/**
+	 * Removes a named connection. The connection stays open.
+	 * @param string $name the name of a connection.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function removeConnection(string $name): void
+	{
+		unset($this->_connections[strtolower($name)]);
+	}
+
+	/**
+	 * @return string[] the names of the connections, in lower case.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getConnectionNames(): array
+	{
+		return array_map('strval', array_keys($this->_connections));
 	}
 
 	/**

@@ -667,14 +667,24 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * Gets the current Db connection. A record without its own connection uses the
-	 * current connection of the TActiveRecordManager, so a finder follows a change
-	 * of the manager's connection.
+	 * Gets the current Db connection.
+	 *
+	 * | Record | Connection |
+	 * |---|---|
+	 * | {@see setDbConnection()} gave it one | that connection |
+	 * | its class has {@see Attributes\TRecordConnection} | the connection of that name in the manager |
+	 * | any other | the default connection of the manager, so a finder follows a change of it |
 	 * @return \Prado\Data\IDataConnection current db connection for this object.
 	 */
 	public function getDbConnection()
 	{
-		return $this->_connection ?? self::getActiveDbConnection();
+		if ($this->_connection !== null) {
+			return $this->_connection;
+		}
+		if (($name = static::getRecordDefinition()->getConnectionName()) !== null) {
+			return self::getRecordManager()->getConnection($name);
+		}
+		return self::getActiveDbConnection();
 	}
 
 	/**

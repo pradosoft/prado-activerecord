@@ -23,6 +23,7 @@ This page covers registering `TActiveRecordConfig` as a PRADO application module
 | `GatewayClass` | string | `Prado\Data\ActiveRecord\TActiveRecordGateway` | Class the manager instantiates as the record gateway. |
 | `InvalidFinderResult` | `Null` or `Exception` | `Exception` | What `TActiveRecord::__call()` does for a method name that is not a finder. See [Record Classes](records.md#invalidfinderresult). |
 | `LazyLoading` | `Batch`, `Single`, `Log`, or `Exception` | `Batch` | What the first read of a relation property does for a record that was read with other records. See [Relations](relations.md#records-read-together). |
+| `Connections` | `name=moduleID` pairs | empty | More connections for record classes with `TRecordConnection`. See [Named connections](#named-connections). |
 
 ### The `<database>` element
 
@@ -200,7 +201,48 @@ Application code does not call the gateway. Subclass it and set `GatewayClass` t
 
 ## Multiple Database Connections
 
-The manager holds one default connection. A record class chooses another connection in one of these ways.
+### Named connections
+
+The manager holds more connections by name, and a record class names the one it uses. It is new in 2.0.
+
+```xml
+<modules>
+    <module id="db" class="Prado\Data\TDataSourceConfig"> ... </module>
+    <module id="reportdb" class="Prado\Data\TDataSourceConfig"> ... </module>
+    <module class="TActiveRecordConfig" ConnectionID="db" Connections="reporting=reportdb" />
+</modules>
+```
+
+```php
+#[TRecordConnection('reporting')]
+class SalesFigureRecord extends TActiveRecord
+{
+}
+
+SalesFigureRecord::finder()->findAll();    // reads the reportdb connection
+```
+
+| Member | Meaning |
+|---|---|
+| `Connections` of `TActiveRecordConfig` | `name=moduleID` pairs delimited by commas; each module is a `TDataSourceConfig` |
+| `TActiveRecordManager::addConnection($name, $connection)` | adds a connection, or a function without arguments that returns one |
+| `getConnection($name)` | the connection, active; `ar_connection_unknown` for another name |
+| `hasConnection($name)`, `getConnectionNames()`, `removeConnection($name)` | the names; they match without regard to case |
+| `#[TRecordConnection('name')]` | the connection of the class and its subclasses |
+
+| A record's connection | Source |
+|---|---|
+| `setDbConnection()` gave the record one | that connection |
+| the class has `TRecordConnection` | the named connection |
+| any other | the default connection of the manager |
+
+- A connection that is given as a function, and each one of `Connections`, opens at its first use.
+- `with()`, lazy loading, and relation queries read a related class on its own connection, so a relation can cross two databases.
+- `join()` and `withCount()` read one database. A relation to a class on another connection throws `ar_query_join_connection`.
+- `RecordClass::transaction()` runs on the connection of the class. A transaction covers one connection.
+- `prado-cli migrate --connection=reporting` runs the migrations on a named connection; see [Migrations](migrations.md).
+
+A record class also chooses a connection in the two ways below, which predate the names.
 
 ### Override `getDbConnection()`
 

@@ -111,6 +111,7 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 	public const DEFAULT_MIGRATION_PATH = 'Application.migrations';
 
 	private string $_migrationPath = self::DEFAULT_MIGRATION_PATH;
+	private string $_connections = '';
 
 	private string $_migrationTable = \Prado\Data\ActiveRecord\Migrations\TMigrationManager::DEFAULT_TABLE;
 
@@ -200,7 +201,57 @@ class TActiveRecordConfig extends TDataSourceConfig implements IModuleDependency
 		$manager->setInvalidFinderResult($this->getInvalidFinderResult());
 		$manager->setLazyLoading($this->getLazyLoading());
 		$manager->setGatewayClass($this->getGatewayClass());
+		foreach ($this->getConnectionModules() as $name => $moduleID) {
+			$manager->addConnection($name, fn () => $this->findConnectionByID($moduleID));
+		}
 		$this->installShellAction();
+	}
+
+	/**
+	 * @return string the named connections, as `name=moduleID` pairs delimited by commas.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getConnections(): string
+	{
+		return $this->_connections;
+	}
+
+	/**
+	 * Names more connections for record classes with
+	 * {@see \Prado\Data\ActiveRecord\Attributes\TRecordConnection}. Each pair gives a name
+	 * and the ID of a {@see TDataSourceConfig} module:
+	 * ```xml
+	 * <module id="reportdb" class="TDataSourceConfig"> ... </module>
+	 * <module class="TActiveRecordConfig" ConnectionID="db" Connections="reporting=reportdb, archive=archivedb" />
+	 * ```
+	 * A connection opens at its first use.
+	 * @param string $value `name=moduleID` pairs delimited by commas.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function setConnections($value): void
+	{
+		$this->_connections = TPropertyValue::ensureString($value);
+	}
+
+	/**
+	 * @throws Exceptions\TActiveRecordConfigurationException when a pair has no name or no module ID.
+	 * @return array<string, string> connection name => module ID, from {@see getConnections()}.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	public function getConnectionModules(): array
+	{
+		$modules = [];
+		foreach (explode(',', $this->getConnections()) as $pair) {
+			if (trim($pair) === '') {
+				continue;
+			}
+			$parts = array_map('trim', explode('=', $pair));
+			if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+				throw new Exceptions\TActiveRecordConfigurationException('ar_connections_invalid', trim($pair));
+			}
+			$modules[$parts[0]] = $parts[1];
+		}
+		return $modules;
 	}
 
 	/**

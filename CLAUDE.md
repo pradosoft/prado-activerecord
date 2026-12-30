@@ -73,7 +73,7 @@ src/
 ├── Data/ActiveRecord/
 │   ├── TActiveRecordConfig.php       — application module; extension entry point
 │   ├── TActiveRecord.php             — base record class: finders, save/delete, relations, events
-│   ├── TActiveRecordManager.php      — singleton: connection, cache, gateway, InvalidFinderResult
+│   ├── TActiveRecordManager.php      — singleton: default and named connections, cache, gateway, InvalidFinderResult
 │   ├── TActiveRecordGateway.php      — SQL execution over TDataGatewayCommand; table info cache
 │   ├── TActiveRecordCriteria.php     — Condition, Parameters, OrdersBy, Limit, Offset
 │   ├── TActiveRecordResultSet.php    — weak list of the records one query read; batch lazy loading reads it
@@ -82,7 +82,7 @@ src/
 │   ├── TActiveRecordLazyLoading.php  — enum: Batch | Single | Log | Exception
 │   ├── TActiveRecordQuery.php        — fluent query: where forms, orderBy, limit, with(), all/one/count/aggregates/delete, toCriteria
 │   ├── TActiveRecordDefinition.php   — per class: table, column mapping, relations, from attributes and the version 1 members
-│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany, THasManyThrough, TMorphTo, TMorphMany, TMorphOne; TRecordGenerated, TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy, TRecordEventHandler
+│   ├── Attributes/                   — TRecordTable, TRecordColumn, TRecordVersion, TRecordRelation and THasMany, THasOne, TBelongsTo, TManyToMany, THasManyThrough, TMorphTo, TMorphMany, TMorphOne; TRecordConnection, TRecordGenerated, TRecordUuid, TRecordCreatedBy, TRecordUpdatedBy, TRecordEventHandler
 │   ├── Casts/                        — IRecordCast and TEnumCast, TDateTimeCast, TJsonCast: database value ↔ property value
 │   ├── TActiveRecordChangeEventParameter.php — OnSaving/OnInsert/OnUpdate/OnDelete parameter (IsValid)
 │   ├── TActiveRecordSavedEventParameter.php — OnInserted/OnUpdated/OnSaved parameter (Operation, ModifiedPropertyNames)

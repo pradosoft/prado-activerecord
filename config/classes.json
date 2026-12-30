@@ -9,6 +9,7 @@
 	"TManyToMany": "Prado\\Data\\ActiveRecord\\Attributes\\TManyToMany",
 	"TRecordGenerated": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordGenerated",
 	"TRecordColumn": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordColumn",
+	"TRecordConnection": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordConnection",
 	"TRecordCreatedBy": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordCreatedBy",
 	"TRecordUpdatedBy": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordUpdatedBy",
 	"TRecordUuid": "Prado\\Data\\ActiveRecord\\Attributes\\TRecordUuid",

@@ -114,8 +114,8 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$action = $this->newAction();
 
 		$this->assertSame('migrate', $action->getAction());
-		$this->assertSame(['path', 'table'], $action->options('up'));
-		$this->assertSame(['p' => 'path', 't' => 'table'], $action->optionAliases());
+		$this->assertSame(['path', 'table', 'connection'], $action->options('up'));
+		$this->assertSame(['p' => 'path', 't' => 'table', 'c' => 'connection'], $action->optionAliases());
 		$this->assertSame('status', $action->isValidAction(['migrate']));
 		$this->assertSame('up', $action->isValidAction(['migrate/up']));
 		$this->assertSame('down', $action->isValidAction(['migrate/down', '2']));
@@ -195,6 +195,36 @@ class TActiveRecordMigrationActionTest extends \PHPUnit\Framework\TestCase
 		$action->actionStatus(['migrate/status']);
 		$this->assertStringContainsString('No migrations in', $this->_out->flush());
 		$this->assertContains('option_versions', $this->tables());
+	}
+
+	public function testConnection_optionRunsOnANamedConnection()
+	{
+		$other = new TDbConnection('sqlite::memory:');
+		$other->setActive(true);
+		TActiveRecordManager::getInstance()->addConnection('reporting', $other);
+		mkdir($this->_app . '/migrations');
+		$this->migration($this->_app . '/migrations', 1, 'CREATE TABLE ma_named (id INTEGER)', 'DROP TABLE ma_named');
+
+		$action = $this->newAction();
+		$this->assertSame('', $action->getConnection());
+		$action->setConnection(' reporting ');
+		$this->assertSame('reporting', $action->getConnection());
+		$action->actionUp(['migrate/up']);
+
+		$this->assertSame([], $this->tables(), 'The default connection is left as it is.');
+		$this->assertSame(['ar_migrations', 'ma_named'], $other->createCommand("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")->queryColumn());
+
+		$action = $this->newAction();
+		$action->setConnection('nowhere');
+		$action->actionUp(['migrate/up']);
+		$this->assertStringContainsString('noconnectionnamed"nowhere"', preg_replace('/[\s*]+/', '', $this->_out->flush()));
+		$this->assertSame([], $this->tables());
+
+		TActiveRecordManager::getInstance()->addConnection('broken', fn () => null);
+		$action = $this->newAction();
+		$action->setConnection('broken');
+		$action->actionUp(['migrate/up']);
+		$this->assertStringContainsString('broken', $this->_out->flush());
 	}
 
 	public function testErrors_areWrittenAndNothingRuns()
