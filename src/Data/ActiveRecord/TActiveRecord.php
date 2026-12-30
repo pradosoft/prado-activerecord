@@ -16,6 +16,7 @@ use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\Relations\TActiveRecordRelationContext;
 use Prado\Data\DataGateway\IDataCriteria;
 use Prado\Data\DataGateway\TSqlCriteria;
+use Prado\Exceptions\TInvalidOperationException;
 use Prado\Prado;
 use Prado\TPropertyValue;
 use Prado\Web\UI\IViewDataModel;
@@ -241,6 +242,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	private static $_columnMapping = [];
 
 	/**
+	 * @var array<string, array<string, true>> class name => the names that data assigns.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	private static array $_assignableNames = [];
+
+	/**
 	 * @var array<string, string[]> per class, the public instance properties in declaration order.
 	 */
 	private static $_propertyNames = [];
@@ -427,9 +434,12 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	 * If $data is an object, its initialized public instance properties are extracted;
 	 * protected and private properties, such as another record's state and connection,
 	 * are not.
-	 * Each key-value pair is set using {@see setColumnValue()}.
+	 * Each key-value pair is set using {@see setColumnValue()}, which accepts the
+	 * names of {@see getIsColumnAssignable()}. Every column is such a name, so data
+	 * from a request needs a list of the keys it may set.
 	 * @param mixed $data associative array or object with public properties.
 	 * @throws TActiveRecordException if data is not array or object.
+	 * @throws TInvalidOperationException if a key is not assignable.
 	 */
 	public function copyFrom($data)
 	{
@@ -1230,19 +1240,58 @@ abstract class TActiveRecord extends \Prado\TComponent implements IViewDataModel
 	}
 
 	/**
-	 * Sets the column value according to column name.
-	 * This method is used internally.
+	 * Sets the column value according to column name. The name is a column that
+	 * `$COLUMN_MAPPING` maps, or a name that {@see getIsColumnAssignable()} accepts.
 	 * @param string $columnName the column name (as defined in database schema)
 	 * @param mixed $value the corresponding column value
+	 * @throws TInvalidOperationException if the name is not assignable (`component_property_undefined`).
 	 * @since 3.1.1
 	 */
 	public function setColumnValue($columnName, $value)
 	{
 		$className = $this::class;
+		$columnName = (string) $columnName;
 		if (isset(self::$_columnMapping[$className][$lower = strtolower($columnName)])) {
 			$columnName = self::$_columnMapping[$className][$lower];
 		}
+		if (!$this->getIsColumnAssignable($columnName)) {
+			throw new TInvalidOperationException('component_property_undefined', $className, $columnName);
+		}
 		$this->$columnName = $value;
+	}
+
+	/**
+	 * Returns whether data may set a name of the record through the constructor,
+	 * {@see copyFrom()}, and {@see setColumnValue()}.
+	 *
+	 * | Name | Assignable |
+	 * |---|---|
+	 * | public property of the record class | yes |
+	 * | relation of `$RELATIONS` | yes |
+	 * | property with a public setter that a record class declares | yes |
+	 * | setter of TActiveRecord or TComponent, such as `DbConnection` | no |
+	 * | event, behavior, protected or private member | no |
+	 *
+	 * @param string $name the property name, after `$COLUMN_MAPPING` is applied.
+	 * @return bool true when data may set the name.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public function getIsColumnAssignable(string $name): bool
+	{
+		$className = $this::class;
+		if (isset(self::$_assignableNames[$className][$name])) {
+			return true;
+		}
+		$assignable = in_array($name, $this->getPublicPropertyNames(), true) || $this->hasRecordRelation($name);
+		if (!$assignable && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) === 1 && method_exists($this, $setter = 'set' . $name)) {
+			$method = new \ReflectionMethod($this, $setter);
+			$assignable = $method->isPublic() && !$method->isStatic() && is_subclass_of($method->getDeclaringClass()->getName(), self::class);
+		}
+		if ($assignable) {
+			// Only the names of the class are kept, so data cannot grow the list.
+			self::$_assignableNames[$className][$name] = true;
+		}
+		return $assignable;
 	}
 
 	/**
