@@ -278,13 +278,14 @@ class TScaffoldInputBase implements IScaffoldInput
 	}
 
 	/**
-	 * Returns the default of a column as a value for its input. SQLite reports a
-	 * default as the SQL text of its declaration.
+	 * Returns the default of a column as a value for its input. SQLite and PostgreSQL
+	 * report a default as SQL text. PostgreSQL adds the type of the value to it.
 	 *
 	 * | Default the metadata reports | Value |
 	 * |---|---|
 	 * | text in single quotes, such as `'draft'` | the text without the quotes: `draft` |
-	 * | `NULL` | null |
+	 * | text in single quotes with a type, such as `'draft'::character varying` | the text without the quotes and the type: `draft` |
+	 * | `NULL`, or `NULL` with a type, such as `NULL::character varying` | null |
 	 * | any other | the default as it is |
 	 * @param \Prado\Data\Common\TDbTableColumn $column the column metadata.
 	 * @return mixed the default value.
@@ -296,10 +297,10 @@ class TScaffoldInputBase implements IScaffoldInput
 		if (!is_string($default)) {
 			return $default;
 		}
-		if (strlen($default) >= 2 && $default[0] === "'" && str_ends_with($default, "'")) {
-			return str_replace("''", "'", substr($default, 1, -1));
+		if (preg_match('/^\'((?:[^\']|\'\')*)\'(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?\z/s', $default, $match) === 1) {
+			return str_replace("''", "'", $match[1]);
 		}
-		return strcasecmp($default, 'NULL') === 0 ? null : $default;
+		return preg_match('/^NULL(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?\z/i', $default) === 1 ? null : $default;
 	}
 
 	/**
