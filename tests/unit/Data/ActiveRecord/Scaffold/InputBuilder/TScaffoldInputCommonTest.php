@@ -134,7 +134,6 @@ class TScaffoldInputCommonTest extends ScaffoldInputTestCase
 		$this->assertNull($default('null::text'));
 		$this->assertSame('NULL::', $default('NULL::'));
 		$this->assertSame('xNULL', $default('xNULL'));
-		$this->assertSame("nextval('s'::regclass)", $default("nextval('s'::regclass)"));
 		$this->assertSame("'open", $default("'open"));
 		$this->assertSame("open'", $default("open'"));
 		$this->assertNull($default('NULL'));
@@ -143,6 +142,117 @@ class TScaffoldInputCommonTest extends ScaffoldInputTestCase
 		$this->assertSame('plain', $default('plain'));
 		$this->assertSame(3, $default(3));
 		$this->assertSame('given', $builder->callGetRecordPropertyValue($this->column('varchar', ['DefaultValue' => "'draft'"]), $this->newRecord(['value' => 'given'])));
+	}
+
+	public static function expressionDefaultProvider(): array
+	{
+		return [
+			'pgsql now' => ['now()'],
+			'pgsql cast call' => ['now()::date'],
+			'pgsql text call' => ["('now'::text)::date"],
+			'pgsql sequence' => ["nextval('s'::regclass)"],
+			'pgsql uuid' => ['gen_random_uuid()'],
+			'keyword' => ['CURRENT_TIMESTAMP'],
+			'keyword lower' => ['current_timestamp'],
+			'keyword spaces' => ['  CURRENT_DATE '],
+			'precision' => ['CURRENT_TIMESTAMP(6)'],
+			'current time' => ['CURRENT_TIME'],
+			'localtime' => ['LOCALTIME'],
+			'localtimestamp' => ['LOCALTIMESTAMP'],
+			'oracle sysdate' => ['SYSDATE'],
+			'oracle systimestamp' => ['SYSTIMESTAMP '],
+			'db2 timestamp' => ['CURRENT TIMESTAMP'],
+			'db2 date' => ['CURRENT  DATE'],
+			'db2 time' => ['CURRENT TIME'],
+			'current user' => ['CURRENT_USER'],
+			'session user' => ['SESSION_USER'],
+			'system user' => ['SYSTEM_USER'],
+			'user' => ['USER'],
+			'group with a type' => ['(1 + 2)::integer'],
+			'sqlsrv getdate' => ['(getdate())'],
+			'sqlsrv newid' => ['(newid())'],
+			'sqlsrv nested' => ['((getdate()))'],
+			'sqlite datetime' => ["(datetime('now'))"],
+			'sqlite strftime' => ["(strftime('%s)', 'now'))"],
+			'schema function' => ['dbo.next_code()'],
+			'call with space' => ['uuid ()'],
+			'multi line call' => ["coalesce(\n1, 2)"],
+			'wrapped operation' => ['(1 + 2)'],
+			'wrapped concatenation' => ["('a' || 'b')"],
+			'wrapped null' => ['(NULL)'],
+		];
+	}
+
+	/**
+	 * @dataProvider expressionDefaultProvider
+	 */
+	public function testGetRecordPropertyValue_skipsADefaultThatIsAnExpression(string $default)
+	{
+		$builder = new CommonScaffoldInputHarness();
+		$column = $this->column('varchar', ['DefaultValue' => $default]);
+
+		$this->assertNull($builder->callGetRecordPropertyValue($column, $this->newRecord()));
+		$this->assertSame('given', $builder->callGetRecordPropertyValue($column, $this->newRecord(['value' => 'given'])));
+		$item = $this->build(new CommonScaffoldInputHarness('Default'), $column, $this->newRecord());
+		$this->assertSame('', $this->input($item)->getText(), 'The input of a new record is empty.');
+	}
+
+	public static function valueDefaultProvider(): array
+	{
+		return [
+			'mysql text' => ['draft', 'draft'],
+			'mysql text with parentheses' => ['n/a (none)', 'n/a (none)'],
+			'text that starts with a keyword' => ['CURRENT_TIMESTAMPS', 'CURRENT_TIMESTAMPS'],
+			'text that ends with a keyword' => ['MY USER', 'MY USER'],
+			'call without closing' => ['now(', 'now('],
+			'call with a tail' => ['now() x', 'now() x'],
+			'not a name' => ['1(2)', '1(2)'],
+			'number' => ['3', '3'],
+			'negative decimal' => ['-1.5', '-1.5'],
+			'boolean' => ['false', 'false'],
+			'sqlsrv number' => ['((3))', '3'],
+			'sqlsrv decimal' => ['((1.50))', '1.50'],
+			'sqlsrv negative' => ['((-1))', '-1'],
+			'sqlsrv text' => ["('draft')", 'draft'],
+			'sqlsrv unicode text' => ["(N'draft')", 'draft'],
+			'unicode text' => ["N'it''s'", "it's"],
+			'text with parentheses' => ["'(a)'", '(a)'],
+			'wrapped text with parentheses' => ["('a)(b')", 'a)(b'],
+			'wrapped text that is a call' => ["('now()')", 'now()'],
+			'text that is a keyword' => ["'CURRENT_TIMESTAMP'", 'CURRENT_TIMESTAMP'],
+			'spaces inside' => ['( 7 )', '7'],
+			'spaces outside' => [' (8) ', '8'],
+			'two groups' => ['(1)(2)', '(1)(2)'],
+			'group with a tail' => ['(1) x', '(1) x'],
+			'group with an empty type' => ['(1)::', '(1)::'],
+			'open only' => ['(', '('],
+			'unclosed' => ['(1', '(1'],
+			'empty' => ['', ''],
+			'empty group' => ['()', null],
+		];
+	}
+
+	/**
+	 * @dataProvider valueDefaultProvider
+	 */
+	public function testGetRecordPropertyValue_keepsADefaultThatIsAValue(string $default, ?string $expected)
+	{
+		$builder = new CommonScaffoldInputHarness();
+		$column = $this->column('varchar', ['DefaultValue' => $default]);
+
+		$this->assertSame($expected, $builder->callGetRecordPropertyValue($column, $this->newRecord()));
+	}
+
+	public function testDateTimeControl_expressionDefaultShowsTheCurrentTime()
+	{
+		$before = (int) date('G');
+		$builder = new CommonScaffoldInputHarness('DateTime');
+		$column = $this->column('datetime', ['DefaultValue' => 'CURRENT_TIMESTAMP']);
+		$this->build($builder, $column, $this->newRecord());
+		$after = (int) date('G');
+
+		$this->assertSame('', $builder->created[0]->getDate(), 'The date picker takes no text of the expression.');
+		$this->assertContains((int) $builder->created[1]->getSelectedValue(), array_unique([$before, $after]));
 	}
 
 	public function testTimeControl_everyPartFollowsTheEnabledState()

@@ -278,14 +278,16 @@ class TScaffoldInputBase implements IScaffoldInput
 	}
 
 	/**
-	 * Returns the default of a column as a value for its input. SQLite and PostgreSQL
-	 * report a default as SQL text. PostgreSQL adds the type of the value to it.
+	 * Returns the default of a column as a value for its input. Several drivers
+	 * report a default as the SQL text of its declaration.
 	 *
 	 * | Default the metadata reports | Value |
 	 * |---|---|
-	 * | text in single quotes, such as `'draft'` | the text without the quotes: `draft` |
+	 * | text in single quotes, such as `'draft'` or `N'draft'` | the text without the quotes: `draft` |
 	 * | text in single quotes with a type, such as `'draft'::character varying` | the text without the quotes and the type: `draft` |
+	 * | a value in parentheses, such as `((3))` or `('draft')` | the value inside: `3`, `draft` |
 	 * | `NULL`, or `NULL` with a type, such as `NULL::character varying` | null |
+	 * | an SQL expression, see {@see getIsDefaultExpression()} | null; the server computes the value when the row is inserted |
 	 * | any other | the default as it is |
 	 * @param \Prado\Data\Common\TDbTableColumn $column the column metadata.
 	 * @return mixed the default value.
@@ -297,10 +299,87 @@ class TScaffoldInputBase implements IScaffoldInput
 		if (!is_string($default)) {
 			return $default;
 		}
-		if (preg_match('/^\'((?:[^\']|\'\')*)\'(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?\z/s', $default, $match) === 1) {
+		$type = '(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?';
+		$text = trim($default);
+		$wrapped = false;
+		while (strlen($text) >= 2 && $text[0] === '(' && $this->getClosingParenthesis($text) === strlen($text) - 1) {
+			$text = trim(substr($text, 1, -1));
+			$wrapped = true;
+		}
+		if (preg_match('/^N?\'((?:[^\']|\'\')*)\'' . $type . '\z/s', $text, $match) === 1) {
 			return str_replace("''", "'", $match[1]);
 		}
-		return preg_match('/^NULL(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?\z/i', $default) === 1 ? null : $default;
+		if (preg_match('/^NULL' . $type . '\z/i', $text) === 1) {
+			return null;
+		}
+		if ($this->getIsDefaultExpression($text)) {
+			return null;
+		}
+		if ($wrapped) {
+			return is_numeric($text) ? $text : null;
+		}
+		return $default;
+	}
+
+	/**
+	 * Tells whether the default of a column is an SQL expression that the server
+	 * computes, which an input cannot show as a value.
+	 *
+	 * | Default | Result |
+	 * |---|---|
+	 * | a function call, such as `now()`, `getdate()`, `uuid()`, `CURRENT_TIMESTAMP(6)`, also with a type as `now()::date` | true |
+	 * | a group in parentheses with a type, such as `('now'::text)::date` | true |
+	 * | `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, `LOCALTIME`, `LOCALTIMESTAMP`, `SYSDATE`, `SYSTIMESTAMP` | true |
+	 * | `CURRENT TIMESTAMP`, `CURRENT DATE`, `CURRENT TIME`, as DB2 writes them | true |
+	 * | `CURRENT_USER`, `SESSION_USER`, `SYSTEM_USER`, `USER` | true |
+	 * | any other | false |
+	 *
+	 * MySQL reports a text default without quotes, so a text default that reads as
+	 * one of these is taken as the expression.
+	 * @param string $default the default as the metadata reports it, without enclosing parentheses.
+	 * @return bool true when the default is an expression.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getIsDefaultExpression(string $default): bool
+	{
+		$default = trim($default);
+		if (preg_match('/^[A-Za-z_][A-Za-z0-9_.]*\s*\(.*\)(?:::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*)?\z/s', $default) === 1) {
+			return true;
+		}
+		if (str_starts_with($default, '(') && ($close = $this->getClosingParenthesis($default)) !== null) {
+			// A group with a type, as PostgreSQL writes `('now'::text)::date`.
+			return preg_match('/^::[A-Za-z_"][A-Za-z0-9_ ."()\[\],]*\z/', substr($default, $close + 1)) === 1;
+		}
+		$keyword = strtoupper((string) preg_replace('/\s+/', ' ', $default));
+		return in_array($keyword, [
+			'CURRENT_TIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIME', 'LOCALTIME', 'LOCALTIMESTAMP', 'SYSDATE', 'SYSTIMESTAMP',
+			'CURRENT TIMESTAMP', 'CURRENT DATE', 'CURRENT TIME',
+			'CURRENT_USER', 'SESSION_USER', 'SYSTEM_USER', 'USER',
+		], true);
+	}
+
+	/**
+	 * Finds the parenthesis that closes the one a text starts with. Parentheses
+	 * inside a quoted SQL string do not count.
+	 * @param string $text SQL text that starts with `(`.
+	 * @return ?int the offset of the closing parenthesis; null when the text has none.
+	 * @since 2.0.0 of prado-activerecord
+	 */
+	protected function getClosingParenthesis(string $text): ?int
+	{
+		$depth = 0;
+		$quoted = false;
+		for ($i = 0, $length = strlen($text); $i < $length; $i++) {
+			$char = $text[$i];
+			if ($char === "'") {
+				$quoted = !$quoted;
+			} elseif (!$quoted && $char === '(') {
+				$depth++;
+			} elseif (!$quoted && $char === ')' && --$depth === 0) {
+				return $i;
+			}
+		}
+		return null;
 	}
 
 	/**
