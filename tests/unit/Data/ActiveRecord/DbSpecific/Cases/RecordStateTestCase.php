@@ -28,6 +28,77 @@ abstract class RecordStateTestCase extends ActiveRecordDbTestCase
 		SimpleUser::finder()->deleteByPk($names);
 	}
 
+	public function test_save_writes_a_changed_primary_key()
+	{
+		$this->insertUsers('key_old');
+		try {
+			$user = SimpleUser::finder()->findByPk('key_old');
+			$this->assertSame(['key_old'], array_values($user->getRecordKeys()));
+
+			$user->username = 'key_new';
+			$this->assertTrue($user->save());
+			$this->assertNull(SimpleUser::finder()->findByPk('key_old'));
+			$this->assertNotNull(SimpleUser::finder()->findByPk('key_new'));
+
+			// The saved record selects its row by the new key.
+			$user->username = 'key_newer';
+			$this->assertTrue($user->save());
+			$this->assertNull(SimpleUser::finder()->findByPk('key_new'));
+			$this->assertNotNull(SimpleUser::finder()->findByPk('key_newer'));
+		} finally {
+			$this->removeUsers('key_old', 'key_new', 'key_newer');
+		}
+	}
+
+	public function test_inserted_record_saves_a_changed_primary_key()
+	{
+		try {
+			$user = new SimpleUser(['username' => 'key_first']);
+			$this->assertNull($user->getRecordKeys());
+			$this->assertTrue($user->save());
+
+			$user->username = 'key_second';
+			$this->assertTrue($user->save());
+			$this->assertNull(SimpleUser::finder()->findByPk('key_first'));
+			$this->assertNotNull(SimpleUser::finder()->findByPk('key_second'));
+		} finally {
+			$this->removeUsers('key_first', 'key_second');
+		}
+	}
+
+	public function test_delete_removes_the_row_the_record_was_read_from()
+	{
+		$this->insertUsers('key_loaded', 'key_other');
+		try {
+			$user = SimpleUser::finder()->findByPk('key_loaded');
+			$user->username = 'key_other';
+			$this->assertTrue($user->delete());
+			$this->assertNull(SimpleUser::finder()->findByPk('key_loaded'));
+			$this->assertNotNull(SimpleUser::finder()->findByPk('key_other'));
+		} finally {
+			$this->removeUsers('key_loaded', 'key_other');
+		}
+	}
+
+	public function test_save_writes_a_changed_composite_primary_key()
+	{
+		$this->requireFeature('composite_pk_in', 'The driver does not support the composite key condition the gateway builds.');
+		$section = new DepSections(['department_id' => 7, 'section_id' => 70, 'sort_key' => 1]);
+		$this->assertTrue($section->save());
+		try {
+			$section = DepSections::finder()->findByPk(7, 70);
+			$section->section_id = 71;
+			$section->sort_key = 2;
+			$this->assertTrue($section->save());
+			$this->assertNull(DepSections::finder()->findByPk(7, 70));
+			$moved = DepSections::finder()->findByPk(7, 71);
+			$this->assertNotNull($moved);
+			$this->assertEquals(2, $moved->sort_key);
+		} finally {
+			DepSections::finder()->deleteAll('department_id = ?', 7);
+		}
+	}
+
 	public function test_delete_all_by_pks_takes_arguments_or_array()
 	{
 		$this->insertUsers('state_a', 'state_b', 'state_c');
