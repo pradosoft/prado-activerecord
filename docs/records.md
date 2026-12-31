@@ -213,9 +213,12 @@ public function __construct($data = [], $connection = null)
 
 ```php
 $user = new UserRecord(['username' => 'guest', 'email' => 'guest@example.com']);
-$user->copyFrom($this->Request->getItems()); // array
+$allowed = ['email' => true, 'first_name' => true];
+$user->copyFrom(array_intersect_key($this->Request->toArray(), $allowed));
 $user->save();
 ```
+
+A key sets a public property, a relation, or a property with a public setter that the record class declares (`getIsColumnAssignable()`). Any other key throws `TInvalidOperationException` (`component_property_undefined`). Every column is assignable, the primary key included, so data from a request needs a list of the keys it may set.
 
 ---
 

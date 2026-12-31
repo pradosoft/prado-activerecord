@@ -34,6 +34,7 @@ The Active Record classes follow PRADO's Data layer renovation for 4.4 (pradosof
 
 ### Fixed
 
+- Data passed to the record constructor, `copyFrom()`, and `setColumnValue()` sets a public property, a relation, or a property with a public setter that a record class declares. Any other name throws `TInvalidOperationException` (`component_property_undefined`), as an unknown name does. `getIsColumnAssignable()` answers for one name.
 - `TActiveRecord::copyFrom()` copies an object's public properties only. It read the object with `get_object_vars()`, which, called in a `TComponent`, also returned the protected properties of a `TComponent` source, so copying from another record took over its record state and connection.
 - `docs/scaffold.md` lists the `sqlsrv` and `dblib` drivers under `TSqlSrvScaffoldInput`.
 - The Scaffold edit view saves a blank text box as `NULL` for a nullable column whose PHP type is not `string`, such as an integer or decimal column. It saved an empty string, which PostgreSQL rejects for numeric types (#10).
