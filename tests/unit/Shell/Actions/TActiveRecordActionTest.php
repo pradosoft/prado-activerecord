@@ -10,6 +10,7 @@ use Prado\Data\TDbDriver;
 use Prado\IO\TTextWriter;
 use Prado\Prado;
 use Prado\Shell\Actions\TActiveRecordAction;
+use Prado\Shell\TShellApplication;
 use Prado\Shell\TShellWriter;
 use Prado\Test\Unit\PradoUnit;
 
@@ -244,6 +245,196 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 		$action = $this->newAction();
 		$action->generate('generate users');
 		$this->assertStringContainsString('Usage: generate', $this->_out->flush());
+	}
+
+	// ---------------------------------------------------------------------
+	// Named options
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Runs a command line the way `prado-cli` does: the action checks it, the shell takes
+	 * the named options out, and the action method gets the remaining arguments.
+	 */
+	private function runCommand(string ...$args): TActiveRecordAction
+	{
+		$action = $this->newAction();
+		$method = $action->isValidAction($args);
+		$this->assertNotNull($method);
+		$shell = (new \ReflectionClass(TShellApplication::class))->newInstanceWithoutConstructor();
+		$shell->processActionArguments($args, $action, $method);
+		$this->assertTrue($action->{'action' . str_replace('-', '', $method)}($args));
+		return $action;
+	}
+
+	public function testNamedOptions_flagsStandAnywhere()
+	{
+		$this->assertFlags($this->runCommand('activerecord/generate', '--overwrite', 'users', self::OUTPUT), false, true);
+		$this->assertFlags($this->runCommand('activerecord/generate', 'users', self::OUTPUT, '--soap'), true, false);
+		$this->assertFlags($this->runCommand('activerecord/generate', 'users', self::OUTPUT, '--soap=true', '--overwrite=1'), true, true);
+	}
+
+	public function testNamedOptions_takePrecedenceOverPositionalArguments()
+	{
+		$this->assertFlags($this->runCommand('activerecord/generate', 'users', self::OUTPUT, 'soap', 'overwrite', '--overwrite=false'), true, false);
+	}
+
+	public function testNamedOptions_generateAllTakesSuffixWithoutPrefix()
+	{
+		$file = $this->recordFile('WidgetsRecord');
+		$this->writeFile($file, 'original');
+		$this->memoryConnection('CREATE TABLE widgets (id INTEGER PRIMARY KEY)');
+
+		$action = $this->runCommand('activerecord/generate-all', self::ALIAS . '.records', '--overwrite', '--suffix=Record');
+
+		$this->assertFlags($action, false, true);
+		$this->assertSame($this->expectedClass('WidgetsRecord', 'widgets', "\tpublic \$id;"), $this->readGenerated($file));
+	}
+
+	public function testNamedOptions_generateAllTakesPrefix()
+	{
+		$this->memoryConnection('CREATE TABLE widgets (id INTEGER PRIMARY KEY)');
+		$this->runCommand('activerecord/generate-all', 'Application.nowhere', '--prefix=Pre');
+		$this->assertStringContainsString('PreWidgets.php', $this->errorText($this->_out->flush()));
+	}
+
+	public function testNamedOptions_doNotReplaceRequiredArguments()
+	{
+		$this->runCommand('activerecord/generate', 'users', '--overwrite');
+		$this->assertSame('Usage: activerecord/generate <table> <output>', $this->errorText($this->_out->flush()));
+
+		$this->runCommand('activerecord/generate-all', '--overwrite');
+		$this->assertSame('Usage: activerecord/generate-all <output>', $this->errorText($this->_out->flush()));
+	}
+
+	public function testNamedOptions_unknownOptionWritesError()
+	{
+		$this->runCommand('activerecord/generate', 'users', self::OUTPUT, '--overwrit');
+		$this->assertSame('Unknown option --overwrit.', $this->errorText($this->_out->flush()));
+	}
+
+	// ---------------------------------------------------------------------
+	// Relations
+	// ---------------------------------------------------------------------
+
+	/**
+	 * @return array the `$RELATIONS` of the generated class after loading its file
+	 */
+	private function loadRelations(string $file): array
+	{
+		require_once $file;
+		return (new \ReflectionClass(basename($file, '.php')))->getStaticPropertyValue('RELATIONS');
+	}
+
+	public function testRelations_absentWithoutOption()
+	{
+		$file = $this->recordFile('ArNoRelplayers');
+		$this->memoryConnection(
+			'CREATE TABLE teams (name TEXT PRIMARY KEY)',
+			'CREATE TABLE players (id INTEGER PRIMARY KEY, team_name TEXT REFERENCES teams (name))'
+		);
+		$this->runCommand('activerecord/generate', 'players', self::ALIAS . '.records.ArNoRelplayers');
+		$this->assertStringNotContainsString('RELATIONS', file_get_contents($file));
+	}
+
+	public function testRelations_generatedClassesLoadRelatedRecords()
+	{
+		$teams = $this->recordFile('ArRelTeamsRecord');
+		$players = $this->recordFile('ArRelPlayersRecord');
+		$conn = $this->memoryConnection(
+			'CREATE TABLE teams (name TEXT PRIMARY KEY)',
+			'CREATE TABLE players (id INTEGER PRIMARY KEY, team_name TEXT REFERENCES teams (name))',
+			"INSERT INTO teams VALUES ('a'), ('b')",
+			"INSERT INTO players VALUES (1, 'a'), (2, 'a'), (3, 'b')"
+		);
+
+		$this->runCommand('activerecord/generate-all', self::ALIAS . '.records', '--relations', '--prefix=ArRel', '--suffix=Record');
+
+		$this->assertSame('', $this->errorText($this->_out->flush()));
+		$this->assertSame(['players' => [TActiveRecord::HAS_MANY, 'ArRelPlayersRecord', 'team_name']], $this->loadRelations($teams));
+		$this->assertSame(['team' => [TActiveRecord::BELONGS_TO, 'ArRelTeamsRecord', 'team_name']], $this->loadRelations($players));
+
+		$team = (new \ArRelTeamsRecord([], $conn))->withPlayers()->findByPk('a');
+		$this->assertSame([1, 2], array_map(fn ($player) => (int) $player->id, $team->players));
+		$this->assertSame('b', (new \ArRelPlayersRecord([], $conn))->findByPk(3)->team->name);
+	}
+
+	public function testRelations_twoKeysToOneTableAndSelfReference()
+	{
+		$users = $this->recordFile('ArTwoUsers');
+		$tickets = $this->recordFile('ArTwoTickets');
+		$this->memoryConnection(
+			'CREATE TABLE users (id INTEGER PRIMARY KEY, bossId INTEGER REFERENCES users (id))',
+			'CREATE TABLE tickets (id INTEGER PRIMARY KEY, owner_id INTEGER REFERENCES users (id), reporter_id INTEGER REFERENCES users (id))'
+		);
+
+		$this->runCommand('activerecord/generate-all', self::ALIAS . '.records', '--relations', '--prefix=ArTwo');
+
+		$this->assertEquals([
+			'boss' => [TActiveRecord::BELONGS_TO, 'ArTwoUsers', 'bossId'],
+			'users' => [TActiveRecord::HAS_MANY, 'ArTwoUsers', 'bossId'],
+			'tickets_by_owner' => [TActiveRecord::HAS_MANY, 'ArTwoTickets', 'owner_id'],
+			'tickets_by_reporter' => [TActiveRecord::HAS_MANY, 'ArTwoTickets', 'reporter_id'],
+		], $this->loadRelations($users));
+		$this->assertEquals([
+			'owner' => [TActiveRecord::BELONGS_TO, 'ArTwoUsers', 'owner_id'],
+			'reporter' => [TActiveRecord::BELONGS_TO, 'ArTwoUsers', 'reporter_id'],
+		], $this->loadRelations($tickets));
+	}
+
+	public function testRelations_compositeKeyNamesEveryColumn()
+	{
+		$parents = $this->recordFile('ArCompParents');
+		$children = $this->recordFile('ArCompChildren');
+		$this->memoryConnection(
+			'CREATE TABLE parents (a INTEGER, b INTEGER, PRIMARY KEY (a, b))',
+			'CREATE TABLE children (id INTEGER PRIMARY KEY, pa INTEGER, pb INTEGER, FOREIGN KEY (pa, pb) REFERENCES parents (a, b))'
+		);
+
+		$this->runCommand('activerecord/generate-all', self::ALIAS . '.records', '--relations', '--prefix=ArComp');
+
+		$this->assertSame(['children' => [TActiveRecord::HAS_MANY, 'ArCompChildren', 'pa, pb']], $this->loadRelations($parents));
+		$this->assertSame(['parents' => [TActiveRecord::BELONGS_TO, 'ArCompParents', 'pa, pb']], $this->loadRelations($children));
+	}
+
+	/**
+	 * The columns `Owner`, `people`, and `people_by_owner_id` take every name of the first
+	 * relation, and `dbConnection` is a property of TActiveRecord.
+	 */
+	public function testRelations_namesDoNotCollideWithColumnsOrRecordProperties()
+	{
+		$file = $this->recordFile('ArNameThings');
+		$this->memoryConnection(
+			'CREATE TABLE people (id INTEGER PRIMARY KEY)',
+			'CREATE TABLE things (id INTEGER PRIMARY KEY, Owner TEXT, people TEXT, people_by_owner_id TEXT, owner_id INTEGER REFERENCES people (id))',
+			'CREATE TABLE links (id INTEGER PRIMARY KEY, dbConnection_id INTEGER REFERENCES things (id))'
+		);
+		$links = $this->recordFile('ArNameLinks');
+
+		$this->runCommand('activerecord/generate', 'things', self::ALIAS . '.records.ArNameThings', '--relations', '--prefix=ArName');
+		$this->runCommand('activerecord/generate', 'links', self::ALIAS . '.records.ArNameLinks', '--relations', '--prefix=ArName');
+
+		$this->assertSame([
+			'people_by_owner_id_2' => [TActiveRecord::BELONGS_TO, 'ArNamePeople', 'owner_id'],
+			'links' => [TActiveRecord::HAS_MANY, 'ArNameLinks', 'dbConnection_id'],
+		], $this->loadRelations($file));
+		$this->assertSame(['things' => [TActiveRecord::BELONGS_TO, 'ArNameThings', 'dbConnection_id']], $this->loadRelations($links));
+	}
+
+	public function testRelations_generateNamesItsOwnClassAndLeavesOutUnusableKeys()
+	{
+		$file = $this->recordFile('ArSelfNode');
+		$this->memoryConnection(
+			'CREATE TABLE nodes (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES nodes (id), gone_id INTEGER REFERENCES gone (id), bare_id INTEGER REFERENCES bare)',
+			'CREATE TABLE bare (id INTEGER PRIMARY KEY)',
+			'CREATE TABLE "2nd" (id INTEGER PRIMARY KEY, node_id INTEGER REFERENCES nodes (id))'
+		);
+
+		$this->runCommand('activerecord/generate', 'nodes', self::ALIAS . '.records.ArSelfNode', '--relations');
+
+		$this->assertSame([
+			'parent' => [TActiveRecord::BELONGS_TO, 'ArSelfNode', 'parent_id'],
+			'nodes' => [TActiveRecord::HAS_MANY, 'ArSelfNode', 'parent_id'],
+		], $this->loadRelations($file));
 	}
 
 	// ---------------------------------------------------------------------

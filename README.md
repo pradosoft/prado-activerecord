@@ -202,8 +202,8 @@ With a `TActiveRecordConfig` module configured, `prado-cli` gains the `activerec
 # one record class for one table
 prado-cli activerecord/generate users Application.database.UserRecord
 
-# one record class per table, with optional soap properties, overwrite, class prefix and suffix
-prado-cli activerecord/generate-all Application.database soap overwrite "" Record
+# one record class per table, with relations from the foreign keys, replacing existing files
+prado-cli activerecord/generate-all Application.database --relations --overwrite --suffix=Record
 ```
 
 `<output>` is a PRADO dot namespace that must resolve inside the application directory. `TActiveRecordConfig::init()` registers the action with the shell application; without the module the action is absent from `prado-cli help`. See [docs/cli.md](docs/cli.md).
