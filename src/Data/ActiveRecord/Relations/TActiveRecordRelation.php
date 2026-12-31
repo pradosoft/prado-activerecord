@@ -66,8 +66,9 @@ use Prado\Prado;
  * The {@see __call()} method intercepts `with<Property>()` calls, delegates the
  * underlying finder call to the source record, then calls
  * {@see collectForeignObjects()} to populate each result's relationship property.
- * Multiple chained `with*()` calls are queued via a static stack so that all
- * relationships are applied to the same result set.
+ * Each relation of a chain of `with*()` calls holds the relations before it, and the
+ * last one applies all of them to the result set. A chain can be kept and run later,
+ * and run more than once.
  *
  * ## Implementing a new relationship type
  *
@@ -87,6 +88,10 @@ abstract class TActiveRecordRelation
 {
 	private $_context;
 	private $_criteria;
+	/**
+	 * @var TActiveRecordRelation[] the relations of the earlier `with<Property>()` calls of this chain.
+	 */
+	private $_chained = [];
 
 	public function __construct(TActiveRecordRelationContext $context, $criteria)
 	{
@@ -125,7 +130,9 @@ abstract class TActiveRecordRelation
 	 * an instance of TActiveRecord or an array of TActiveRecord is returned
 	 * the corresponding foreign objects are also fetched and assigned.
 	 *
-	 * Multiple relationship calls can be chain together.
+	 * Multiple relationship calls can be chain together. The chain keeps its
+	 * relations in its own objects, so a chain that is built and not yet run does
+	 * not affect another finder call.
 	 *
 	 * @param string $method method name called
 	 * @param array $args method arguments
@@ -133,22 +140,38 @@ abstract class TActiveRecordRelation
 	 */
 	public function __call($method, $args)
 	{
-		static $stack = [];
-
 		$results = call_user_func_array([$this->getSourceRecord(), $method], $args);
 		$validArray = is_array($results) && count($results) > 0;
 		if ($validArray || $results instanceof \ArrayAccess || $results instanceof TActiveRecord) {
 			$this->collectForeignObjects($results);
-			while ($obj = array_pop($stack)) {
-				$obj->collectForeignObjects($results);
+			foreach (array_reverse($this->getChainedRelations()) as $relation) {
+				$relation->collectForeignObjects($results);
 			}
 		} elseif ($results instanceof TActiveRecordRelation) {
-			$stack[] = $this;
-		} //call it later
-		else {
-			$stack = [];
+			// The next relation of the chain collects for this one and for those before it.
+			$results->setChainedRelations([...$this->getChainedRelations(), $this]);
 		}
 		return $results;
+	}
+
+	/**
+	 * @return TActiveRecordRelation[] the relations of the earlier `with<Property>()` calls of
+	 *   this chain, in call order.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function getChainedRelations(): array
+	{
+		return $this->_chained;
+	}
+
+	/**
+	 * @param TActiveRecordRelation[] $value the relations of the earlier `with<Property>()`
+	 *   calls of this chain, in call order.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function setChainedRelations(array $value): void
+	{
+		$this->_chained = $value;
 	}
 
 	/**

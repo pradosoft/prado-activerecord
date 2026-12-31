@@ -4,6 +4,7 @@ namespace Prado\Test\Unit\Data\ActiveRecord\DbSpecific\Sqlite;
 
 use Prado\Data\ActiveRecord\TActiveRecord;
 use Prado\Data\TDbConnection;
+use Prado\Exceptions\TDbException;
 
 abstract class SqliteRecord extends TActiveRecord
 {
@@ -109,6 +110,77 @@ class ForeignKeyTest extends \PHPUnit\Framework\TestCase
 
 		$this->assertEquals($albums[1]->Tracks[0]->song_name, 'Track A');
 		$this->assertEquals($albums[1]->Tracks[1]->song_name, 'Track B');
+	}
+
+	/**
+	 * A chain of with calls that is built and run later keeps its relations to itself (#6).
+	 */
+	public function test_deferred_chain_does_not_affect_another_finder_call()
+	{
+		$chain = Album::finder()->withTracks()->withArtists();
+
+		$artists = Artist::finder()->withAlbums()->findAll();
+		$this->assertGreaterThan(0, count($artists));
+		$this->assertGreaterThan(0, count($artists[0]->Albums));
+
+		$tracks = Track::finder()->findAll();
+		$this->assertGreaterThan(0, count($tracks));
+
+		foreach ([1, 2] as $run) {
+			$albums = $chain->findAll();
+			$this->assertCount(2, $albums);
+			$this->assertGreaterThan(0, count($albums[0]->Tracks));
+			$this->assertGreaterThan(0, count($albums[0]->Artists));
+		}
+	}
+
+	public function test_abandoned_chain_does_not_affect_a_later_chain()
+	{
+		Album::finder()->withTracks()->withArtists();
+
+		$tracks = Track::finder()->withAlbum()->findAll();
+		$this->assertGreaterThan(0, count($tracks));
+		$this->assertInstanceOf(Album::class, $tracks[0]->Album);
+	}
+
+	public function test_chain_can_be_reused_after_a_query_without_results()
+	{
+		$chain = Album::finder()->withTracks()->withArtists();
+		$this->assertSame([], $chain->findAll('title = ?', 'none'));
+
+		$albums = $chain->findAll();
+		$this->assertCount(3, $albums[0]->Tracks);
+		$this->assertCount(2, $albums[0]->Artists);
+	}
+
+	public function test_two_deferred_chains_of_one_class_keep_their_own_relations()
+	{
+		$first = Album::finder()->withTracks()->withArtists();
+		$second = Album::finder()->with_cover()->withArtists();
+
+		$albums = $first->findAll();
+		$this->assertCount(3, $albums[0]->Tracks);
+		$this->assertCount(2, $albums[0]->Artists);
+		$this->assertNull($albums[0]->cover);
+
+		$albums = $second->findAll();
+		$this->assertCount(0, $albums[0]->Tracks);
+		$this->assertCount(2, $albums[0]->Artists);
+		$this->assertInstanceOf(Cover::class, $albums[0]->cover);
+	}
+
+	public function test_failed_query_does_not_affect_a_later_chain()
+	{
+		try {
+			Album::finder()->withTracks()->with_cover()->findAll('no_such_column = 1');
+			$this->fail('The query must fail.');
+		} catch (TDbException $e) {
+			$this->assertStringContainsString('no_such_column', $e->getMessage());
+		}
+
+		$artists = Artist::finder()->withAlbums()->findAll();
+		$this->assertCount(4, $artists);
+		$this->assertInstanceOf(Album::class, $artists[0]->Albums[0]);
 	}
 
 	public function test_has_one()
