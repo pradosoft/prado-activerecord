@@ -181,8 +181,12 @@ class TActiveRecordAction extends TShellAction
 	}
 
 	/**
-	 * @param string $namespace output file in namespace format
-	 * @return false|string
+	 * Resolves the output file. The file must lie within the application directory or,
+	 * for a namespace, within the directory of the path alias it starts with
+	 * ({@see getAliasDirectory()}). An existing file path has no alias, so it must lie
+	 * within the application directory.
+	 * @param string $namespace output file in namespace format, or an existing file path
+	 * @return false|string the file path, false when it is not in an allowed directory
 	 */
 	protected function getOutputFile($namespace)
 	{
@@ -193,12 +197,37 @@ class TActiveRecordAction extends TShellAction
 		}
 		$file = Prado::getPathOfNamespace($namespace, ".php");
 		if ($file !== null && false !== ($path = realpath(dirname($file))) && is_dir($path)) {
-			if ($this->isWithinDirectory($path, $real_dir)) {
+			if ($this->isWithinDirectory($path, $real_dir) || $this->isWithinDirectory($path, $this->getAliasDirectory($namespace))) {
 				return $file;
 			}
 		}
-		$this->_outWriter->writeError('Output file ' . ($file ?? $namespace) . ' must be within directory ' . $app_dir . "");
+		$this->_outWriter->writeError('Output file ' . ($file ?? $namespace) . ' must be within directory ' . $app_dir . ' or the directory of an application path alias');
 		return false;
+	}
+
+	/**
+	 * Returns the directory of the path alias a namespace starts with. An application
+	 * declares such an alias in the `<paths>` of its configuration, which allows output
+	 * in a directory next to the application. The aliases of the framework and of
+	 * installed packages point into code that Composer replaces, and are not allowed.
+	 * @param string $namespace output file in namespace format
+	 * @return false|string canonical directory, false when the alias is unknown or its
+	 *   directory lies within the framework or the vendor directory
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	private function getAliasDirectory(string $namespace)
+	{
+		$path = Prado::getPathOfAlias(preg_split('/[.\\\\]/', $namespace)[0]);
+		if ($path === null || false === ($path = realpath($path))) {
+			return false;
+		}
+		foreach (['Prado', 'Vendor'] as $alias) {
+			$root = Prado::getPathOfAlias($alias);
+			if ($root !== null && $this->isWithinDirectory($path, realpath($root))) {
+				return false;
+			}
+		}
+		return $path;
 	}
 
 	/**

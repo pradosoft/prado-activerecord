@@ -105,7 +105,23 @@ Any other driver prints `generateAll is not implemented for <driver>`.
 | `Application.database.UserRecord` | `protected/database/UserRecord.php` |
 | `Application.Records.Blog` | `protected/Records/Blog.php` |
 
-The directory must exist and must resolve inside the application base directory. A namespace outside it, or in a missing directory, prints `Output file ... must be within directory ...` and writes nothing. An absolute path to an existing file inside the application directory is accepted in place of the namespace.
+The directory must exist. It must resolve inside the application base directory, or inside the directory of the path alias the namespace starts with. Any other directory prints `Output file ... must be within directory ...` and writes nothing.
+
+To write classes next to the application directory, declare an alias for the directory in the application configuration:
+
+```xml
+<paths>
+    <alias id="Models" path="../src/Models" />
+</paths>
+```
+
+```sh
+prado-cli activerecord/generate users Models.UserRecord
+```
+
+The `Prado` and `Vendor` aliases, and any alias inside their directories, are not allowed: Composer replaces those files.
+
+An absolute path to an existing file inside the application directory is accepted in place of the namespace.
 
 Add the directory to the application's `<using>` paths so the generated classes load:
 

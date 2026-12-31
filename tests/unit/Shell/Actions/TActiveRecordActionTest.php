@@ -356,21 +356,68 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame('original', file_get_contents($outside));
 	}
 
-	public function testActionGenerate_rejectsSiblingDirectorySharingTheApplicationPrefix()
+	public function testActionGenerate_rejectsFilePathInSiblingDirectorySharingTheApplicationPrefix()
 	{
 		$app = $this->appDir();
-		$sibling = $this->mkdir($app . '2');
-		Prado::setPathOfAlias('ArActionSibling', $sibling);
-		$this->_files[] = $sibling . DIRECTORY_SEPARATOR . 'SiblingRecord.php';
+		$file = $this->mkdir($app . '2') . DIRECTORY_SEPARATOR . 'SiblingRecord.php';
+		$this->writeFile($file, 'original');
+		Prado::setPathOfAlias('ArActionSibling', dirname($file));
 		$this->memoryConnection('CREATE TABLE sibling (id INTEGER PRIMARY KEY)');
 
-		$this->newAction()->actionGenerate(['generate', 'sibling', 'ArActionSibling.SiblingRecord']);
+		$this->newAction()->actionGenerate(['generate', 'sibling', $file, 'false', 'overwrite']);
 
-		$this->assertSame(
-			'Output file ' . $sibling . DIRECTORY_SEPARATOR . 'SiblingRecord.php must be within directory ' . $app,
-			$this->errorText($this->_out->flush())
-		);
-		$this->assertFileDoesNotExist($sibling . DIRECTORY_SEPARATOR . 'SiblingRecord.php');
+		$this->assertStringContainsString('must be within directory ' . $app, $this->errorText($this->_out->flush()));
+		$this->assertSame('original', file_get_contents($file));
+	}
+
+	public function testActionGenerate_acceptsDirectoryOfPathAliasOutsideApplication()
+	{
+		$this->appDir();
+		$models = $this->mkdir($this->_root . DIRECTORY_SEPARATOR . 'models');
+		$sub = $this->mkdir($models . DIRECTORY_SEPARATOR . 'sub');
+		Prado::setPathOfAlias('ArActionModels', $models);
+		$this->memoryConnection('CREATE TABLE outside (id INTEGER PRIMARY KEY)');
+
+		foreach ([[$models, 'ArActionModels.OutsideRecord'], [$sub, 'ArActionModels\\sub\\OutsideRecord']] as [$dir, $namespace]) {
+			$file = $this->_files[] = $dir . DIRECTORY_SEPARATOR . 'OutsideRecord.php';
+			$this->newAction()->actionGenerate(['generate', 'outside', $namespace]);
+			$this->assertSame('', $this->errorText($this->_out->flush()));
+			$this->assertSame($this->expectedClass('OutsideRecord', 'outside', "\tpublic \$id;"), $this->readGenerated($file));
+		}
+	}
+
+	public function testActionGenerate_rejectsSymbolicLinkOutOfPathAlias()
+	{
+		$this->appDir();
+		$models = $this->mkdir($this->_root . DIRECTORY_SEPARATOR . 'models');
+		$target = $this->mkdir($this->_root . DIRECTORY_SEPARATOR . 'target');
+		$link = $this->_files[] = $models . DIRECTORY_SEPARATOR . 'link';
+		if (!@symlink($target, $link)) {
+			$this->markTestSkipped('The file system does not support symbolic links.');
+		}
+		Prado::setPathOfAlias('ArActionModels', $models);
+		$file = $this->_files[] = $target . DIRECTORY_SEPARATOR . 'LinkedRecord.php';
+		$this->memoryConnection('CREATE TABLE linked (id INTEGER PRIMARY KEY)');
+
+		$this->newAction()->actionGenerate(['generate', 'linked', 'ArActionModels.link.LinkedRecord']);
+		unlink($link);
+
+		$this->assertStringContainsString('must be within directory', $this->errorText($this->_out->flush()));
+		$this->assertFileDoesNotExist($file);
+	}
+
+	public function testActionGenerate_rejectsPathAliasesOfFrameworkAndVendor()
+	{
+		$this->appDir();
+		Prado::setPathOfAlias('ArActionPackage', Prado::getPathOfAlias('Vendor') . DIRECTORY_SEPARATOR . 'composer');
+		$this->memoryConnection('CREATE TABLE stray (id INTEGER PRIMARY KEY)');
+
+		foreach (['Prado', 'Vendor', 'ArActionPackage'] as $alias) {
+			$file = $this->_files[] = Prado::getPathOfAlias($alias) . DIRECTORY_SEPARATOR . 'ArActionStrayRecord.php';
+			$this->newAction()->actionGenerate(['generate', 'stray', $alias . '.ArActionStrayRecord']);
+			$this->assertStringContainsString('must be within directory', $this->errorText($this->_out->flush()), $alias);
+			$this->assertFileDoesNotExist($file);
+		}
 	}
 
 	public function testActionGenerate_acceptsNonCanonicalApplicationBasePath()
@@ -385,17 +432,18 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 		$this->assertSame($this->expectedClass('CanonicalRecord', 'canonical', "\tpublic \$id;"), $this->readGenerated($file));
 	}
 
-	public function testActionGenerate_rejectsOutputWhenApplicationDirectoryIsMissing()
+	public function testActionGenerate_rejectsFilePathWhenApplicationDirectoryIsMissing()
 	{
 		$missing = $this->appDir() . DIRECTORY_SEPARATOR . 'missing';
 		Prado::getApplication()->setBasePath($missing);
 		$file = $this->recordFile('OrphanRecord');
+		$this->writeFile($file, 'original');
 		$this->memoryConnection('CREATE TABLE orphans (id INTEGER PRIMARY KEY)');
 
-		$this->newAction()->actionGenerate(['generate', 'orphans', self::ALIAS . '.records.OrphanRecord']);
+		$this->newAction()->actionGenerate(['generate', 'orphans', $file, 'false', 'overwrite']);
 
-		$this->assertSame("Output file $file must be within directory $missing", $this->errorText($this->_out->flush()));
-		$this->assertFileDoesNotExist($file);
+		$this->assertSame("Output file $file must be within directory $missing or the directory of an application path alias", $this->errorText($this->_out->flush()));
+		$this->assertSame('original', file_get_contents($file));
 	}
 
 	public function testActionGenerate_unknownAliasNamesTheNamespace()
@@ -404,7 +452,7 @@ class TActiveRecordActionTest extends \PHPUnit\Framework\TestCase
 		$this->newAction()->actionGenerate(['generate', 'users', 'NoSuchAlias.records.UserRecord']);
 
 		$this->assertSame(
-			'Output file NoSuchAlias.records.UserRecord must be within directory ' . $app,
+			'Output file NoSuchAlias.records.UserRecord must be within directory ' . $app . ' or the directory of an application path alias',
 			$this->errorText($this->_out->flush())
 		);
 	}
