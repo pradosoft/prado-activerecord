@@ -64,7 +64,7 @@ Relation names are looked up case-insensitively. The property that receives the 
 | Type | Where the foreign key lives | Property value | Handler class |
 |---|---|---|---|
 | `HAS_MANY` | In the related table, pointing at this table | array of records; `[]` when none | `TActiveRecordHasMany` |
-| `HAS_ONE` | In the related table, pointing at this table | one record; left unchanged when none | `TActiveRecordHasOne` |
+| `HAS_ONE` | In the related table, pointing at this table | one record, or `null` when none | `TActiveRecordHasOne` |
 | `BELONGS_TO` | In this table, pointing at the related table | one record, or `null` when none | `TActiveRecordBelongsTo` |
 | `MANY_TO_MANY` | In an association table, pointing at both tables | array of records; `[]` when none | `TActiveRecordHasManyAssociation` |
 
@@ -134,10 +134,10 @@ The metadata keys take precedence; the named columns apply when the metadata hol
 
 | Relation key | Read `$record->players` | Loading |
 |---|---|---|
-| Not a declared property | `__get()` runs the relation query and returns the result | lazy, on every read |
+| Not a declared property | `__get()` runs the relation query on the first read and returns the kept result on later reads | lazy, once per record |
 | Declared `public $players = [];` | PHP reads the property directly | only through `with<Relation>()` or `fetchResultsFor()` |
 
-An undeclared relation property runs its query on each read. Assign the result to a local variable, or give the relation a getter/setter pair that caches it (see [Lazy Loading](#lazy-loading)).
+An undeclared relation property runs its query on the first read of each record and keeps the result. `unset($record->players)` discards it, so the next read runs the query again. Reading the relation of every record of a list runs one query per record; `with<Relation>()` loads it for the whole list in one query (see [Lazy Loading](#lazy-loading)).
 
 ---
 
@@ -174,14 +174,14 @@ Indexes 3 and 4 of the `$RELATIONS` entry are the condition and parameters used 
 
 ## Lazy Loading
 
-Reading an undeclared relation property calls `fetchResultsFor($name)` and returns the result:
+The first read of an undeclared relation property calls `fetchResultsFor($name)`, keeps the result, and returns it. Later reads return the kept result:
 
 ```php
 $team = TeamRecord::finder()->findByPk('Team A');
 $players = $team->players;   // one query, condition and parameters from the $RELATIONS entry
 ```
 
-To cache the result, or to combine a relation with a declared property, declare a getter/setter pair and call the protected `fetchResultsFor()` yourself. The relation handler assigns through the setter.
+To combine a relation with a declared property, declare a getter/setter pair and call the protected `fetchResultsFor()` yourself. The relation handler assigns through the setter.
 
 ```php
 class TeamRecord extends TActiveRecord

@@ -42,7 +42,7 @@ class UserRecord extends TActiveRecord
 
 1. `TABLE` constant → its value. An empty value throws `TActiveRecordException` (`ar_invalid_tablename_property`).
 2. `table()` method → its return value. An empty value throws `TActiveRecordException` (`ar_invalid_tablename_method`).
-3. Neither → the lowercased class name, including its namespace.
+3. Neither → the lowercased class name without its namespace.
 
 A `table()` method computes the name at run time:
 
