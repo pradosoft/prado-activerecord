@@ -434,6 +434,9 @@ class TActiveRecordGateway extends \Prado\TComponent
 	}
 
 	/**
+	 * Returns the values of the columns to insert. A column that is excluded, that the
+	 * record class does not declare ({@see TActiveRecord::hasRecordColumn()}), or whose
+	 * value is null is left out.
 	 * @param TActiveRecord $record
 	 * @return array insert values.
 	 */
@@ -445,7 +448,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return array_filter($record->getRecordColumnValues(), fn ($value) => $value !== null);
 		}
 		foreach ($tableInfo->getColumns() as $name => $column) {
-			if ($column->getIsExcluded()) {
+			if ($column->getIsExcluded() || !$record->hasRecordColumn($name)) {
 				continue;
 			}
 			$value = $record->getColumnValue($name);
@@ -515,6 +518,12 @@ class TActiveRecordGateway extends \Prado\TComponent
 		return $result;
 	}
 
+	/**
+	 * Returns the values to update and the primary key values. A column that is excluded,
+	 * or that the record class does not declare, is left out of the update values.
+	 * @param TActiveRecord $record the record to update.
+	 * @return array{0: array, 1: array} column name => value to write, and primary key column name => value.
+	 */
 	protected function getUpdateValues(TActiveRecord $record)
 	{
 		$values = [];
@@ -532,7 +541,7 @@ class TActiveRecordGateway extends \Prado\TComponent
 			return [$values, $primary];
 		}
 		foreach ($tableInfo->getColumns() as $name => $column) {
-			if ($column->getIsExcluded()) {
+			if ($column->getIsExcluded() || (!$column->getIsPrimaryKey() && !$record->hasRecordColumn($name))) {
 				continue;
 			}
 			$value = $record->getColumnValue($name);
