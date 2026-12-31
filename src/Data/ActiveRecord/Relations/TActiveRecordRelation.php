@@ -15,6 +15,7 @@ namespace Prado\Data\ActiveRecord\Relations;
  */
 use Prado\Data\ActiveRecord\Exceptions\TActiveRecordException;
 use Prado\Data\ActiveRecord\TActiveRecord;
+use Prado\Data\DataGateway\TSqlCriteria;
 use Prado\Prado;
 
 /**
@@ -85,6 +86,13 @@ use Prado\Prado;
  */
 abstract class TActiveRecordRelation
 {
+	/**
+	 * The number of key tuples in one query for the foreign objects. Oracle accepts
+	 * at most 1000 items in an IN list.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	public const KEY_LIST_SIZE = 1000;
+
 	private $_context;
 	private $_criteria;
 
@@ -317,6 +325,9 @@ abstract class TActiveRecordRelation
 
 	/**
 	 * Fetches the foreign objects using TActiveRecord::findAllByIndex()
+	 * Repeated key tuples are sent once. More than {@see KEY_LIST_SIZE} tuples are
+	 * fetched with one query per {@see KEY_LIST_SIZE} tuples when the criteria allows
+	 * it ({@see getCanSplitKeyList()}).
 	 * Each call passes a copy of the relation criteria, because findAllByIndex() adds
 	 * the key condition to the criteria it receives. Key tuples that hold a null are
 	 * skipped, and no query runs when none remain.
@@ -326,12 +337,54 @@ abstract class TActiveRecordRelation
 	 */
 	protected function findForeignObjects($fields, $indexValues)
 	{
-		$indexValues = $this->getNonNullIndexValues($indexValues);
+		$indexValues = $this->getDistinctIndexValues($this->getNonNullIndexValues($indexValues));
 		if (count($indexValues) === 0) {
 			return [];
 		}
 		$finder = $this->getContext()->getForeignRecordFinder();
-		return $finder->findAllByIndex(clone $this->getCriteria(), $fields, $indexValues);
+		if (count($indexValues) <= self::KEY_LIST_SIZE || !$this->getCanSplitKeyList()) {
+			return $finder->findAllByIndex(clone $this->getCriteria(), $fields, $indexValues);
+		}
+		$objects = [];
+		foreach (array_chunk($indexValues, self::KEY_LIST_SIZE) as $chunk) {
+			foreach ($finder->findAllByIndex(clone $this->getCriteria(), $fields, $chunk) as $object) {
+				$objects[] = $object;
+			}
+		}
+		return $objects;
+	}
+
+	/**
+	 * Removes repeated key tuples. Records that share a key, such as the tracks
+	 * of one album in a BELONGS_TO relation, contribute one tuple.
+	 * @param array $indexValues key tuples, one array of values per record
+	 * @return array the distinct tuples, reindexed
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function getDistinctIndexValues($indexValues)
+	{
+		$distinct = [];
+		foreach ($indexValues as $tuple) {
+			$distinct[serialize(array_map('strval', $tuple))] = $tuple;
+		}
+		return array_values($distinct);
+	}
+
+	/**
+	 * Returns whether the foreign objects can be fetched with one query per
+	 * {@see KEY_LIST_SIZE} key tuples. A criteria with an ordering, a limit, or an
+	 * offset applies to the whole result, so it runs as one query. A criteria that
+	 * is not a {@see TSqlCriteria} runs as one query.
+	 * @return bool true when the relation criteria has no ordering, limit, or offset.
+	 * @since 1.1.0 of prado-activerecord
+	 */
+	protected function getCanSplitKeyList(): bool
+	{
+		$criteria = $this->getCriteria();
+		return $criteria instanceof TSqlCriteria
+			&& count($criteria->getOrdersBy()) === 0
+			&& $criteria->getLimit() === null
+			&& $criteria->getOffset() === null;
 	}
 
 	/**
